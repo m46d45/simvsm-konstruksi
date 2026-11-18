@@ -504,9 +504,132 @@ window.VSM_CHARTS = (() => {
     );
   }
 
+  /**
+   * Grafik sensitivitas kapasitas: sumbu X = jumlah resource,
+   * bar = throughput, garis = lead time; nilai terpilih ditandai.
+   */
+  function renderSensitivityChart(canvasId, payload) {
+    const key = `sens-${canvasId}`;
+    destroy(key);
+    const canvas = document.getElementById(canvasId);
+    if (!canvas || !payload?.labels?.length) return;
+
+    const {
+      labels,
+      prod,
+      lead,
+      selectedIndex = -1,
+      prodTitle = "Throughput",
+      leadTitle = "Lead time (jam)",
+    } = payload;
+
+    const barColors = labels.map((_, i) =>
+      i === selectedIndex ? palette.teal : "rgba(61,90,115,0.45)"
+    );
+    const borderColors = labels.map((_, i) =>
+      i === selectedIndex ? "#c47a12" : palette.steel
+    );
+    const borderWidths = labels.map((_, i) => (i === selectedIndex ? 3 : 0));
+
+    registry.set(
+      key,
+      new Chart(canvas, {
+        type: "bar",
+        data: {
+          labels,
+          datasets: [
+            {
+              type: "bar",
+              label: prodTitle,
+              data: prod,
+              backgroundColor: barColors,
+              borderColor: borderColors,
+              borderWidth: borderWidths,
+              borderRadius: 4,
+              yAxisID: "y",
+              order: 2,
+              maxBarThickness: 42,
+            },
+            {
+              type: "line",
+              label: leadTitle,
+              data: lead,
+              borderColor: palette.amber,
+              backgroundColor: "transparent",
+              borderWidth: 2,
+              pointRadius: labels.map((_, i) => (i === selectedIndex ? 5 : 3)),
+              pointBackgroundColor: labels.map((_, i) =>
+                i === selectedIndex ? palette.amber : "#fff"
+              ),
+              pointBorderColor: palette.amber,
+              tension: 0.25,
+              yAxisID: "y1",
+              order: 1,
+            },
+          ],
+        },
+        options: {
+          responsive: true,
+          maintainAspectRatio: false,
+          interaction: { mode: "index", intersect: false },
+          plugins: {
+            legend: {
+              labels: {
+                font: { family: "'Source Sans 3', sans-serif", size: 12 },
+              },
+            },
+            tooltip: {
+              callbacks: {
+                afterBody(items) {
+                  const i = items[0]?.dataIndex;
+                  if (i === selectedIndex) return ["← nilai yang dipilih"];
+                  return [];
+                },
+              },
+            },
+          },
+          scales: {
+            x: {
+              title: {
+                display: true,
+                text: payload.xTitle || "Jumlah resource",
+                font: { family: "'Source Sans 3', sans-serif" },
+              },
+              ticks: { color: "#5c6b73" },
+              grid: { display: false },
+            },
+            y: {
+              beginAtZero: true,
+              position: "left",
+              title: {
+                display: true,
+                text: prodTitle,
+                font: { family: "'Source Sans 3', sans-serif" },
+              },
+              ticks: { color: "#5c6b73" },
+              grid: { color: "rgba(60,80,70,0.08)" },
+            },
+            y1: {
+              beginAtZero: true,
+              position: "right",
+              title: {
+                display: true,
+                text: leadTitle,
+                font: { family: "'Source Sans 3', sans-serif" },
+              },
+              ticks: { color: "#5c6b73" },
+              grid: { drawOnChartArea: false },
+            },
+          },
+        },
+      })
+    );
+  }
+
   return {
     renderRunCharts,
     renderComparisonChart,
+    renderSensitivityChart,
     destroyAll,
     destroy,
     palette,

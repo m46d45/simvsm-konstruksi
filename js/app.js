@@ -335,10 +335,14 @@
     showRunResults("current", result);
   }
 
+  let previewTimer = null;
+
   function renderWizard() {
     const c = caseData();
     const draft = ensureDraft();
     if (!c || !draft) return;
+    if (!draft.confirmed) draft.confirmed = {};
+    if (!draft.focusResource) draft.focusResource = null;
 
     const badge = $("#future-case-badge");
     if (badge) badge.textContent = `${caseIdLabel()} · Future State`;
@@ -352,10 +356,15 @@
     const ind = $("#wizard-step-indicator");
     ind.innerHTML = guide.steps
       .map((s) => {
-        const cls =
-          s.id === draft.step ? "active" : s.id < draft.step ? "done" : "";
+        const confirmed = !!draft.confirmed[s.id];
+        const cls = [
+          s.id === draft.step ? "active" : "",
+          confirmed ? "done" : "",
+        ]
+          .filter(Boolean)
+          .join(" ");
         return `<li class="${cls}" data-wizard-step="${s.id}">
-          <span class="wiz-num">Fase ${s.id}</span>${s.title.replace(/^\d+\.\s*/, "")}
+          <span class="wiz-num">Fase ${s.id}${confirmed ? " · ditetapkan" : ""}</span>${s.title.replace(/^\d+\.\s*/, "")}
         </li>`;
       })
       .join("");
@@ -367,10 +376,18 @@
     else if (draft.step === 2) body.innerHTML = renderKebijakanStep(caseGuide, draft);
     else body.innerHTML = renderProsesStep(caseGuide, draft);
 
-    const nextBtn = $("#btn-wizard-next");
-    if (nextBtn) {
-      nextBtn.textContent =
-        draft.step >= 3 ? "Ulang ke fase kapasitas" : "Lanjut fase berikutnya";
+    const nextLabel =
+      draft.step >= 3
+        ? "Tetapkan & ulang ke kapasitas"
+        : "Tetapkan & lanjut fase berikutnya";
+    const btnLanjut = $("#btn-tetapkan-lanjut");
+    if (btnLanjut) btnLanjut.textContent = nextLabel;
+
+    const note = $("#wizard-confirm-note");
+    if (note) {
+      note.textContent = draft.confirmed[draft.step]
+        ? `Fase ${draft.step} sudah ditetapkan. Anda bisa lanjut, atau ubah lagi lalu tetapkan ulang.`
+        : `Geser / pilih opsi → lihat grafik pratinjau → tetapkan bila jumlah/kebijakan sudah dipilih.`;
     }
 
     const lastId = state.selectedScenario;
@@ -379,6 +396,8 @@
     } else {
       $("#future-results").classList.add("hidden");
     }
+
+    scheduleWizardPreview();
   }
 
   function renderKapasitasStep(caseGuide, draft) {
@@ -392,20 +411,22 @@
             ? base.resources[meta.key]
             : base[meta.key];
         const val = draft.resources[meta.key] ?? baseVal;
-        const isOn = unlocked.has(meta.key) || val !== baseVal;
         if (val !== baseVal && !unlocked.has(meta.key)) {
-          // pastikan resource yang sudah beda tetap bisa diedit
           unlocked.add(meta.key);
           draft.unlocked = [...unlocked];
         }
         const locked = !unlocked.has(meta.key) && unlocked.size >= maxEdits;
+        const focused = draft.focusResource === meta.key;
         return `
-        <div class="wizard-resource${locked ? " locked" : ""}" data-res-key="${meta.key}">
+        <div class="wizard-resource${locked ? " locked" : ""}${
+          focused ? " focus" : ""
+        }" data-res-key="${meta.key}">
           <label class="lock">
             <input type="checkbox" data-unlock="${meta.key}" ${
               unlocked.has(meta.key) ? "checked" : ""
             } ${locked && !unlocked.has(meta.key) ? "disabled" : ""} />
             ${meta.label}
+            <span class="base-tag">CS ${baseVal}</span>
           </label>
           <input type="range" data-res="${meta.key}" min="${meta.min}" max="${meta.max}" step="${meta.step}" value="${val}" ${
             unlocked.has(meta.key) ? "" : "disabled"
@@ -414,8 +435,12 @@
         </div>`;
       })
       .join("");
+    draft.unlocked = [...unlocked];
+    if (!draft.focusResource && unlocked.size) {
+      draft.focusResource = [...unlocked][0];
+    }
     return `
-      <p class="wizard-hint">Aktifkan centang pada maksimal <strong>${maxEdits} resource</strong>, lalu geser nilainya. Resource lain terkunci di baseline Current State.</p>
+      <p class="wizard-hint">Centang maks. <strong>${maxEdits} resource</strong>, geser nilainya. Grafik di bawah menampilkan sensitivitas sepanjang rentang — pilih jumlah yang masuk akal, lalu <strong>tetapkan</strong>.</p>
       <div class="wizard-grid">${rows}</div>`;
   }
 
@@ -434,7 +459,7 @@
       })
       .join("");
     return `
-      <p class="wizard-hint">Resource dari fase 1 tetap dipakai. Uji kebijakan tanpa menambah alat dulu.</p>
+      <p class="wizard-hint">Kapasitas fase 1 dipakai sebagai baseline. Nyala/matikan kebijakan dan lihat pratinjau, lalu tetapkan.</p>
       <div>${checks}</div>`;
   }
 
@@ -455,19 +480,227 @@
       })
       .join("");
     return `
-      <p class="wizard-hint">Preset terbatas — bukan editor bebas — agar kombinasi tetap terkelola.</p>
+      <p class="wizard-hint">Pilih satu preset proses. Banding pratinjau antar opsi di grafik, lalu tetapkan. Setelah itu ulang ke kapasitas bila resource bisa dikurangi.</p>
       <div>${radios}</div>
       <div class="wizard-loop-note">
-        Setelah proses membaik, <strong>ulang ke fase kapasitas</strong>: resource yang tadi ditambah sering bisa dikurangi lagi. Itu inti siklus future state.
+        Setelah proses membaik, <strong>ulang ke fase kapasitas</strong>: resource yang tadi ditambah sering bisa dikurangi lagi.
       </div>`;
   }
 
-  /** @deprecated diganti wizard */
-  function renderScenarioList() {
-    renderWizard();
+  function draftScenarioPeek(overrides = {}) {
+    const draft = ensureDraft();
+    return window.VSM_DATA.buildFutureScenario(state.caseId, {
+      ...draft,
+      ...overrides,
+      id: "preview",
+      resources: { ...draft.resources, ...(overrides.resources || {}) },
+      policies: { ...draft.policies, ...(overrides.policies || {}) },
+    });
   }
 
-  async function runWizardPhase() {
+  function previewMetricCards(cs, preview) {
+    const f = window.VSM_DATA.formatNum;
+    const isPrecast = state.caseId === "precast";
+    const csProd = isPrecast
+      ? cs.metrics.produktivitasPerJam
+      : cs.metrics.produktivitas;
+    const pvProd = isPrecast
+      ? preview.metrics.produktivitasPerJam
+      : preview.metrics.produktivitas;
+    const unit = isPrecast ? "el/jam" : "kolom/hari";
+    const delta = (a, b, digits = 2) => {
+      const d = b - a;
+      const sign = d > 0 ? "+" : "";
+      return `${sign}${f(d, digits)}`;
+    };
+    return cardsHtml([
+      {
+        label: "Throughput CS",
+        value: f(csProd, 2),
+        unit,
+      },
+      {
+        label: "Throughput pratinjau",
+        value: f(pvProd, 2),
+        unit: `${unit} (${delta(csProd, pvProd)})`,
+        tone: pvProd >= csProd ? undefined : "warn",
+      },
+      {
+        label: "Lead time CS",
+        value: f(cs.metrics.leadTime, 1),
+        unit: "jam",
+      },
+      {
+        label: "Lead time pratinjau",
+        value: f(preview.metrics.leadTime, 1),
+        unit: `jam (${delta(cs.metrics.leadTime, preview.metrics.leadTime, 1)})`,
+        tone:
+          preview.metrics.leadTime <= cs.metrics.leadTime ? undefined : "warn",
+      },
+    ]);
+  }
+
+  function resourceSweepValues(meta) {
+    if (meta.allowed) return [...meta.allowed];
+    const out = [];
+    for (let v = meta.min; v <= meta.max + 1e-9; v += meta.step) {
+      out.push(Number(v.toFixed(4)));
+    }
+    return out;
+  }
+
+  function scheduleWizardPreview() {
+    clearTimeout(previewTimer);
+    previewTimer = setTimeout(() => refreshWizardPreview(), 120);
+  }
+
+  function refreshWizardPreview() {
+    const draft = ensureDraft();
+    if (!draft || state.view !== "future") return;
+    const panel = $("#wizard-preview");
+    if (!panel) return;
+
+    if (!state.runs[state.caseId].CS) {
+      state.runs[state.caseId].CS = window.VSM_SIM.run(
+        state.caseId,
+        caseData().current
+      );
+    }
+    const cs = state.runs[state.caseId].CS;
+    const caseGuide = window.VSM_DATA.FUTURE_GUIDE[state.caseId];
+    const isPrecast = state.caseId === "precast";
+
+    panel.classList.remove("hidden");
+    const sensCard = panel.querySelector(".wizard-sens-card");
+
+    // —— Pratinjau titik terpilih ——
+    const peek = draftScenarioPeek();
+    const preview = window.VSM_SIM.run(state.caseId, peek);
+    $("#wizard-preview-metrics").innerHTML = previewMetricCards(cs, preview);
+
+    // —— Grafik sensitivitas ——
+    if (draft.step === 1) {
+      const unlocked = draft.unlocked || [];
+      const focusKey =
+        draft.focusResource && unlocked.includes(draft.focusResource)
+          ? draft.focusResource
+          : unlocked[0];
+      if (!focusKey) {
+        sensCard?.classList.add("hidden");
+        window.VSM_CHARTS.destroy("sens-wizard-sens-chart");
+        return;
+      }
+      sensCard?.classList.remove("hidden");
+      const meta = caseGuide.resources.find((r) => r.key === focusKey);
+      const values = resourceSweepValues(meta);
+      const labels = values.map(String);
+      const prod = [];
+      const lead = [];
+      values.forEach((v) => {
+        const sc = draftScenarioPeek({
+          resources: { ...draft.resources, [focusKey]: v },
+        });
+        const r = window.VSM_SIM.run(state.caseId, sc);
+        prod.push(
+          isPrecast ? r.metrics.produktivitasPerJam : r.metrics.produktivitas
+        );
+        lead.push(r.metrics.leadTime);
+      });
+      const selected = draft.resources[focusKey];
+      const selectedIndex = values.findIndex((v) => v === selected);
+      $("#wizard-sens-title").textContent = `Sensitivitas: ${meta.label}`;
+      $("#wizard-sens-note").textContent =
+        `Geser nilai ${meta.label}. Batang teal + outline amber = pilihan saat ini (${selected}). Throughput naik idealnya diikuti lead time yang terkendali.`;
+      window.VSM_CHARTS.renderSensitivityChart("wizard-sens-chart", {
+        labels,
+        prod,
+        lead,
+        selectedIndex,
+        xTitle: meta.label,
+        prodTitle: isPrecast ? "Throughput (el/jam)" : "Throughput (kolom/hari)",
+        leadTitle: "Lead time (jam)",
+      });
+    } else if (draft.step === 2) {
+      sensCard?.classList.remove("hidden");
+      const labels = ["Tanpa kebijakan"];
+      const prod = [];
+      const lead = [];
+      const noneSc = draftScenarioPeek({
+        policies: Object.fromEntries(
+          caseGuide.policies.map((p) => [p.id, false])
+        ),
+      });
+      const noneR = window.VSM_SIM.run(state.caseId, noneSc);
+      prod.push(
+        isPrecast ? noneR.metrics.produktivitasPerJam : noneR.metrics.produktivitas
+      );
+      lead.push(noneR.metrics.leadTime);
+
+      caseGuide.policies.forEach((p) => {
+        labels.push(p.label);
+        const pol = Object.fromEntries(
+          caseGuide.policies.map((x) => [x.id, x.id === p.id])
+        );
+        const sc = draftScenarioPeek({ policies: pol });
+        const r = window.VSM_SIM.run(state.caseId, sc);
+        prod.push(
+          isPrecast ? r.metrics.produktivitasPerJam : r.metrics.produktivitas
+        );
+        lead.push(r.metrics.leadTime);
+      });
+
+      // selected = current policy combo as last synthetic? Mark "kombinasi saat ini"
+      const cur = window.VSM_SIM.run(state.caseId, draftScenarioPeek());
+      labels.push("Kombinasi saat ini");
+      prod.push(
+        isPrecast ? cur.metrics.produktivitasPerJam : cur.metrics.produktivitas
+      );
+      lead.push(cur.metrics.leadTime);
+
+      $("#wizard-sens-title").textContent = "Sensitivitas kebijakan";
+      $("#wizard-sens-note").textContent =
+        "Bandingkan tiap tuas kebijakan (sendiri-sendiri) vs kombinasi yang Anda centang sekarang.";
+      window.VSM_CHARTS.renderSensitivityChart("wizard-sens-chart", {
+        labels,
+        prod,
+        lead,
+        selectedIndex: labels.length - 1,
+        xTitle: "Opsi kebijakan",
+        prodTitle: isPrecast ? "Throughput (el/jam)" : "Throughput (kolom/hari)",
+        leadTitle: "Lead time (jam)",
+      });
+    } else {
+      sensCard?.classList.remove("hidden");
+      const labels = [];
+      const prod = [];
+      const lead = [];
+      let selectedIndex = 0;
+      caseGuide.processPresets.forEach((p, i) => {
+        labels.push(p.label);
+        const sc = draftScenarioPeek({ processPreset: p.id });
+        const r = window.VSM_SIM.run(state.caseId, sc);
+        prod.push(
+          isPrecast ? r.metrics.produktivitasPerJam : r.metrics.produktivitas
+        );
+        lead.push(r.metrics.leadTime);
+        if ((draft.processPreset || "none") === p.id) selectedIndex = i;
+      });
+      $("#wizard-sens-title").textContent = "Sensitivitas struktur proses";
+      $("#wizard-sens-note").textContent =
+        "Pilih preset yang menaikkan throughput / menurunkan lead time tanpa menambah resource.";
+      window.VSM_CHARTS.renderSensitivityChart("wizard-sens-chart", {
+        labels,
+        prod,
+        lead,
+        selectedIndex,
+        xTitle: "Preset proses",
+        prodTitle: isPrecast ? "Throughput (el/jam)" : "Throughput (kolom/hari)",
+        leadTitle: "Lead time (jam)",
+      });
+    }
+  }
+
+  async function tetapkanFase({ advance }) {
     const draft = ensureDraft();
     if (!draft) return;
     if (!state.runs[state.caseId].CS) {
@@ -486,6 +719,7 @@
       policies: { ...draft.policies },
     });
     scenario.id = id;
+    scenario.nama = `Fase ${draft.step} · ${scenario.nama.replace(/^FS · /, "")}`;
 
     const result = await withLoading("future-loading", () =>
       window.VSM_SIM.run(state.caseId, scenario)
@@ -493,17 +727,15 @@
     state.built[state.caseId][id] = scenario;
     state.runs[state.caseId][id] = result;
     state.selectedScenario = id;
+    if (!draft.confirmed) draft.confirmed = {};
+    draft.confirmed[draft.step] = true;
+
     showRunResults("future", result);
     renderCompare();
-  }
 
-  function wizardNextStep() {
-    const draft = ensureDraft();
-    if (!draft) return;
-    if (draft.step >= 3) {
-      draft.step = 1;
-    } else {
-      draft.step += 1;
+    if (advance) {
+      if (draft.step >= 3) draft.step = 1;
+      else draft.step += 1;
     }
     renderWizard();
   }
@@ -511,6 +743,7 @@
   function wizardResetDraft() {
     if (!state.caseId) return;
     state.draft = window.VSM_DATA.defaultFutureDraft(state.caseId);
+    window.VSM_CHARTS.destroy("sens-wizard-sens-chart");
     renderWizard();
   }
 
@@ -679,12 +912,12 @@
         setView("future");
         return;
       }
-      if (e.target.closest("#btn-run-wizard")) {
-        runWizardPhase();
+      if (e.target.closest("#btn-tetapkan-lanjut")) {
+        tetapkanFase({ advance: true });
         return;
       }
-      if (e.target.closest("#btn-wizard-next")) {
-        wizardNextStep();
+      if (e.target.closest("#btn-tetapkan-saja")) {
+        tetapkanFase({ advance: false });
         return;
       }
       if (e.target.closest("#btn-wizard-reset")) {
@@ -712,13 +945,19 @@
             return;
           }
           set.add(key);
+          draft.focusResource = key;
         } else {
           set.delete(key);
           const base = caseData().current;
           draft.resources[key] =
             state.caseId === "insitu" ? base.resources[key] : base[key];
+          if (draft.focusResource === key) {
+            draft.focusResource = [...set][0] || null;
+          }
         }
         draft.unlocked = [...set];
+        draft.confirmed = draft.confirmed || {};
+        draft.confirmed[1] = false;
         renderWizard();
         return;
       }
@@ -735,29 +974,52 @@
           draft.resources[key]
         );
         draft.resources[key] = v;
+        draft.focusResource = key;
+        draft.confirmed = draft.confirmed || {};
+        draft.confirmed[1] = false;
         const label = document.querySelector(`[data-res-val="${key}"]`);
         if (label) label.textContent = String(v);
         if (meta.allowed && Number(res.value) !== v) res.value = String(v);
+        scheduleWizardPreview();
         return;
       }
 
       const policy = e.target.closest("[data-policy]");
       if (policy) {
         draft.policies[policy.dataset.policy] = policy.checked;
+        draft.confirmed = draft.confirmed || {};
+        draft.confirmed[2] = false;
+        scheduleWizardPreview();
         return;
       }
 
       const proc = e.target.closest("[data-process]");
       if (proc) {
         draft.processPreset = proc.dataset.process;
+        draft.confirmed = draft.confirmed || {};
+        draft.confirmed[3] = false;
+        scheduleWizardPreview();
       }
     });
 
     document.body.addEventListener("input", (e) => {
       const res = e.target.closest("[data-res]");
       if (!res || !state.draft) return;
-      const label = document.querySelector(`[data-res-val="${res.dataset.res}"]`);
+      const key = res.dataset.res;
+      state.draft.focusResource = key;
+      const label = document.querySelector(`[data-res-val="${key}"]`);
       if (label) label.textContent = res.value;
+      const meta = window.VSM_DATA.FUTURE_GUIDE[state.caseId].resources.find(
+        (r) => r.key === key
+      );
+      if (meta) {
+        state.draft.resources[key] = window.VSM_DATA.clampResource(
+          meta,
+          res.value,
+          state.draft.resources[key]
+        );
+      }
+      scheduleWizardPreview();
     });
   }
 

@@ -223,17 +223,29 @@
           <ol class="wizard-steps" id="wizard-step-indicator" aria-label="Fase future state"></ol>
           <p class="muted" id="wizard-step-blurb"></p>
           <div id="wizard-body"></div>
+          <div id="wizard-preview" class="wizard-preview hidden">
+            <h4 class="subhead">Pratinjau vs Current State</h4>
+            <div class="metrics" id="wizard-preview-metrics"></div>
+            <div class="chart-card wizard-sens-card">
+              <h4 id="wizard-sens-title">Sensitivitas resource</h4>
+              <p class="muted" id="wizard-sens-note" style="margin:0.2rem 0 0.55rem"></p>
+              <div class="chart-wrap chart-tall">
+                <canvas id="wizard-sens-chart"></canvas>
+              </div>
+            </div>
+          </div>
           <div class="btn-row" style="margin-top: 1rem">
-            <button type="button" class="btn btn-primary" id="btn-run-wizard">
-              Jalankan fase ini
+            <button type="button" class="btn btn-primary" id="btn-tetapkan-lanjut">
+              Tetapkan &amp; lanjut fase berikutnya
             </button>
-            <button type="button" class="btn btn-secondary" id="btn-wizard-next">
-              Lanjut fase berikutnya
+            <button type="button" class="btn btn-secondary" id="btn-tetapkan-saja">
+              Tetapkan di fase ini
             </button>
             <button type="button" class="btn btn-ghost" id="btn-wizard-reset">
               Reset draft ke Current
             </button>
           </div>
+          <p class="muted wizard-confirm-note" id="wizard-confirm-note"></p>
           <div class="loading-bar" id="future-loading" aria-hidden="true"><span></span></div>
         </div>
 

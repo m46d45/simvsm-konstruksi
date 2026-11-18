@@ -916,6 +916,40 @@ footer.app-footer {
   font-size: 0.9rem;
 }
 
+.wizard-preview {
+  margin-top: 1rem;
+  padding-top: 0.85rem;
+  border-top: 1px dashed var(--line);
+}
+
+.wizard-preview.hidden {
+  display: none;
+}
+
+.wizard-sens-card {
+  margin-top: 0.75rem;
+}
+
+.wizard-resource.focus {
+  border-color: var(--teal);
+  box-shadow: inset 0 0 0 1px rgba(15, 107, 92, 0.25);
+}
+
+.wizard-resource .base-tag {
+  margin-left: 0.35rem;
+  font-size: 0.72rem;
+  font-weight: 600;
+  color: var(--muted);
+  background: rgba(60, 80, 70, 0.08);
+  padding: 0.1rem 0.35rem;
+  border-radius: 999px;
+}
+
+.wizard-confirm-note {
+  margin: 0.55rem 0 0;
+  font-size: 0.86rem;
+}
+
 /* Tab tahap di dalam operasi: Current State | Future State */
 .phase-tabs {
   display: inline-flex;

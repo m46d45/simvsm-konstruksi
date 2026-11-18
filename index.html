@@ -12,6 +12,7 @@
     <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.7/dist/chart.umd.min.js" defer></script>
     <script src="js/data.js" defer></script>
     <script src="js/simulator.js" defer></script>
+    <script src="js/vsm-map.js" defer></script>
     <script src="js/charts.js" defer></script>
     <script src="js/app.js" defer></script>
   </head>
@@ -92,6 +93,7 @@
         <aside class="principles">
           <h3>Prinsip VSM untuk operasi berulang</h3>
           <ul>
+            <li>Peta memakai <strong>simbol VSM standar</strong>: process box, segitiga inventory, timeline VA/NVA, panah material &amp; informasi.</li>
             <li>Takt = waktu tersedia bersih / permintaan (atau kebutuhan zona).</li>
             <li>Lead time mencakup tunggu &amp; WIP; rasio VA = process time / lead time.</li>
             <li>Utilisasi sumber daya = waktu aktif / waktu tersedia; bottleneck = kendala terketat.</li>
@@ -122,8 +124,7 @@
             </div>
             <span class="status-pill pending" id="current-status">Belum dijalankan</span>
           </div>
-          <div class="process-flow" id="current-process-flow"></div>
-          <div class="btn-row" style="margin-top: 1rem">
+          <div class="btn-row" style="margin-top: 0.25rem">
             <button type="button" class="btn btn-primary" id="btn-run-current">
               Jalankan Simulasi Current State
             </button>
@@ -132,6 +133,19 @@
             </button>
           </div>
           <div class="loading-bar" id="current-loading" aria-hidden="true"><span></span></div>
+        </div>
+
+        <div class="panel">
+          <div class="panel-head">
+            <div>
+              <h3>Peta VSM (simbol standar)</h3>
+              <p class="muted">
+                Process box, segitiga inventory, aliran material/informasi, return resource, dan timeline VA/NVA
+                (ala Rother &amp; Shook) — angka ilustrasi.
+              </p>
+            </div>
+          </div>
+          <div id="current-vsm-map" class="vsm-host"></div>
         </div>
 
         <div id="current-results" class="hidden">
@@ -213,6 +227,16 @@
               <span class="status-pill done">Selesai</span>
             </div>
             <div class="metrics" id="future-metrics"></div>
+          </div>
+
+          <div class="panel">
+            <div class="panel-head">
+              <div>
+                <h3>Peta VSM future state</h3>
+                <p class="muted">Peta dengan simbol standar setelah skenario dijalankan.</p>
+              </div>
+            </div>
+            <div id="future-vsm-map" class="vsm-host"></div>
           </div>
 
           <div class="panel">

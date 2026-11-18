@@ -752,3 +752,212 @@ footer.app-footer {
     width: 100%;
   }
 }
+
+/* —— Peta VSM standar —— */
+.vsm-host {
+  overflow-x: auto;
+  -webkit-overflow-scrolling: touch;
+}
+
+.vsm-map-wrap {
+  min-width: 720px;
+}
+
+.vsm-svg {
+  width: 100%;
+  height: auto;
+  display: block;
+  background:
+    linear-gradient(180deg, #fffef9 0%, #f7f3ea 100%);
+  border: 1px solid var(--line);
+  border-radius: 10px;
+}
+
+.vsm-title {
+  font-family: var(--font-display);
+  font-size: 14px;
+  font-weight: 700;
+  fill: var(--ink);
+}
+
+.vsm-sub {
+  font-size: 10px;
+  fill: var(--muted);
+}
+
+.vsm-process rect {
+  fill: #fff;
+  stroke: #1c2421;
+  stroke-width: 1.5;
+}
+
+.vsm-process line {
+  stroke: #1c2421;
+  stroke-width: 1;
+}
+
+.vsm-proc-name {
+  font-size: 10px;
+  font-weight: 700;
+  fill: var(--ink);
+}
+
+.vsm-proc-data {
+  font-size: 9px;
+  fill: var(--ink-soft);
+}
+
+.vsm-inv polygon {
+  fill: #fff;
+  stroke: #1c2421;
+  stroke-width: 1.4;
+}
+
+.vsm-inv-qty {
+  font-size: 10px;
+  font-weight: 700;
+  fill: var(--ink);
+}
+
+.vsm-inv-wait,
+.vsm-inv-label {
+  font-size: 8px;
+  fill: var(--muted);
+}
+
+.vsm-material {
+  stroke: #1c2421;
+  stroke-width: 3.5;
+}
+
+.vsm-material-head {
+  fill: #1c2421;
+}
+
+.vsm-info-m {
+  stroke: #3d5a73;
+  stroke-width: 1.2;
+  stroke-dasharray: 1 0;
+  /* zigzag look via polyline already; keep solid for clarity */
+}
+
+.vsm-info-e {
+  stroke: #0f6b5c;
+  stroke-width: 1.2;
+}
+
+.vsm-info-label {
+  font-size: 8px;
+  fill: var(--steel);
+}
+
+.vsm-return {
+  stroke: #8b4513;
+  stroke-width: 1.3;
+  stroke-dasharray: 5 3;
+}
+
+.vsm-return-head {
+  fill: #8b4513;
+}
+
+.vsm-return-label {
+  font-size: 9px;
+  fill: #8b4513;
+}
+
+.vsm-factory rect,
+.vsm-factory polygon {
+  fill: #fff;
+  stroke: #1c2421;
+  stroke-width: 1.2;
+}
+
+.vsm-factory-label {
+  font-size: 9px;
+  fill: var(--ink-soft);
+}
+
+.vsm-nva {
+  stroke: #1c2421;
+  stroke-width: 1.4;
+}
+
+.vsm-va {
+  stroke: #1c2421;
+  stroke-width: 3;
+}
+
+.vsm-tl-label {
+  font-size: 10px;
+  font-weight: 600;
+  fill: var(--ink);
+}
+
+.vsm-tl-caption {
+  font-size: 9px;
+  fill: var(--muted);
+}
+
+.vsm-legend {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.65rem 1.1rem;
+  list-style: none;
+  margin: 0.75rem 0 0;
+  padding: 0;
+  font-size: 0.8rem;
+  color: var(--ink-soft);
+}
+
+.vsm-legend li {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.35rem;
+}
+
+.lg-box {
+  width: 14px;
+  height: 12px;
+  border: 1.5px solid #1c2421;
+  background: #fff;
+  display: inline-block;
+}
+
+.lg-tri {
+  width: 0;
+  height: 0;
+  border-left: 7px solid transparent;
+  border-right: 7px solid transparent;
+  border-bottom: 12px solid #1c2421;
+  display: inline-block;
+}
+
+.lg-mat {
+  width: 18px;
+  height: 3px;
+  background: #1c2421;
+  display: inline-block;
+}
+
+.lg-info {
+  width: 18px;
+  height: 0;
+  border-top: 2px solid var(--steel);
+  display: inline-block;
+}
+
+.lg-ret {
+  width: 18px;
+  height: 0;
+  border-top: 2px dashed #8b4513;
+  display: inline-block;
+}
+
+.lg-tl {
+  width: 22px;
+  height: 8px;
+  background: linear-gradient(90deg, transparent 0 55%, #1c2421 55% 100%);
+  border-bottom: 2px solid #1c2421;
+  display: inline-block;
+}

@@ -24,9 +24,10 @@ Buka `http://127.0.0.1:8765` di browser.
 ## Alur penggunaan
 
 1. Pilih kasus di beranda (In-Situ atau Precast).
-2. Jalankan **Current State** → lihat indikator, grafik, bottleneck & waste.
-3. Pilih skenario **Future State** → jalankan.
-4. Buka **Perbandingan** → tabel + grafik grouped bar (produktivitas, lead time, utilisasi, unit price).
+2. Lihat **peta VSM standar** (process box, segitiga WIP, timeline VA/NVA, aliran info/material, return resource).
+3. Jalankan **Current State** → indikator, grafik, bottleneck & waste (peta diperbarui dengan lead time hasil simulasi).
+4. Pilih skenario **Future State** → jalankan (peta future state ikut ditampilkan).
+5. Buka **Perbandingan** → tabel + grafik grouped bar.
 
 ## Struktur
 
@@ -37,6 +38,7 @@ Buka `http://127.0.0.1:8765` di browser.
 ├── js/
 │   ├── app.js          # navigasi & UI
 │   ├── simulator.js    # DES gaya CYCLONE + lookup Halpin
+│   ├── vsm-map.js      # peta VSM simbol standar (SVG)
 │   ├── charts.js       # Chart.js wrappers
 │   └── data.js         # parameter skenario & tabel respons
 ├── data/scenarios.json

@@ -54,25 +54,6 @@
     setView("current");
   }
 
-  function processSteps(caseId) {
-    if (caseId === "insitu") {
-      return [
-        "Rakit sangkar",
-        "Setel + bekisting",
-        "Inspeksi",
-        "Cor",
-        "Bongkar / pindah",
-      ];
-    }
-    return [
-      "Batch + mix/pour",
-      "Initial set",
-      "Pull forms",
-      "Steam cure",
-      "Unload + clean",
-    ];
-  }
-
   function renderCurrentSetup() {
     const c = caseData();
     if (!c) return;
@@ -80,23 +61,6 @@
     $("#current-desc").textContent = c.deskripsi;
     $("#current-case-badge").textContent =
       caseIdLabel() + " · Current State";
-
-    const flow = $("#current-process-flow");
-    flow.innerHTML = "";
-    const steps = processSteps(state.caseId);
-    steps.forEach((s, i) => {
-      const el = document.createElement("span");
-      el.className = "step";
-      el.textContent = s;
-      flow.appendChild(el);
-      if (i < steps.length - 1) {
-        const ar = document.createElement("span");
-        ar.className = "step-arrow";
-        ar.textContent = "→";
-        ar.setAttribute("aria-hidden", "true");
-        flow.appendChild(ar);
-      }
-    });
 
     if (state.caseId === "insitu") {
       const cur = c.current;
@@ -110,6 +74,13 @@
     $("#current-status").textContent = hasRun ? "Sudah dijalankan" : "Belum dijalankan";
     $("#current-status").className = `status-pill ${hasRun ? "done" : "pending"}`;
     $("#btn-to-future").disabled = !hasRun;
+
+    window.VSM_MAP.mount(
+      $("#current-vsm-map"),
+      state.caseId,
+      c.current,
+      hasRun ? state.runs[state.caseId].CS : null
+    );
 
     if (hasRun) {
       showRunResults("current", state.runs[state.caseId].CS);
@@ -225,6 +196,24 @@
     }
     if (prefix === "future") {
       $("#future-result-title").textContent = `Hasil — ${result.scenarioNama}`;
+      const scenario = window.VSM_SIM.getScenario(
+        result.caseId,
+        result.scenarioId
+      );
+      window.VSM_MAP.mount(
+        $("#future-vsm-map"),
+        result.caseId,
+        scenario,
+        result
+      );
+    }
+    if (prefix === "current") {
+      window.VSM_MAP.mount(
+        $("#current-vsm-map"),
+        result.caseId,
+        window.VSM_SIM.getScenario(result.caseId, "CS"),
+        result
+      );
     }
     const chartPrefix = prefix === "current" ? "cs" : "fs";
     requestAnimationFrame(() => {

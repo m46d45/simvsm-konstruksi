@@ -1,0 +1,17 @@
+{
+  "catatan": "Parameter skenario juga dimuat di js/data.js. File ini sebagai referensi/opsional.",
+  "label": "contoh / ilustrasi",
+  "insitu": {
+    "current": {
+      "bekisting": 4,
+      "cycleTimeJam": { "rakit": 3, "setelBekisting": 4, "inspeksi": 0.5, "cor": 1, "bongkar": 2 },
+      "waitingJam": { "inspeksi": 8, "beton": 12, "crane": 1.5 }
+    },
+    "scenarios": ["A", "B", "C", "D"]
+  },
+  "precast": {
+    "current": { "crews": 2, "forms": 2, "productivityPerHour": 7.98 },
+    "scenarios": ["P1", "P2", "P3", "P4"],
+    "source": "Halpin & Riggs Chapter 14.3 Tables 14.4–14.8"
+  }
+}

@@ -1,0 +1,464 @@
+/**
+ * Navigasi & UI — Simulasi VSM (Bahasa Indonesia)
+ */
+(() => {
+  const state = {
+    caseId: null,
+    view: "home",
+    runs: {
+      insitu: {},
+      precast: {},
+    },
+    selectedScenario: null,
+  };
+
+  const $ = (sel, root = document) => root.querySelector(sel);
+  const $$ = (sel, root = document) => [...root.querySelectorAll(sel)];
+
+  function caseData() {
+    return window.VSM_DATA.cases[state.caseId];
+  }
+
+  function enableNav(ids) {
+    ids.forEach((id) => {
+      const btn = $(`#nav-${id}`);
+      if (btn) btn.disabled = false;
+    });
+  }
+
+  function setView(view) {
+    state.view = view;
+    $$(".view").forEach((el) => el.classList.toggle("active", el.id === `view-${view}`));
+    $$(".nav-tabs button").forEach((btn) => {
+      btn.classList.toggle("active", btn.dataset.nav === view);
+    });
+    if (view !== "home" && state.caseId) {
+      syncCaseSwitchers();
+      if (view === "current") renderCurrentSetup();
+      if (view === "future") renderScenarioList();
+      if (view === "compare") renderCompare();
+    }
+    window.scrollTo({ top: 0, behavior: "smooth" });
+  }
+
+  function syncCaseSwitchers() {
+    $$("[data-switch-case]").forEach((btn) => {
+      btn.classList.toggle("active", btn.dataset.switchCase === state.caseId);
+    });
+  }
+
+  function openCase(caseId) {
+    state.caseId = caseId;
+    state.selectedScenario = caseData().scenarios[0]?.id || null;
+    enableNav(["current", "future", "compare"]);
+    setView("current");
+  }
+
+  function processSteps(caseId) {
+    if (caseId === "insitu") {
+      return [
+        "Rakit sangkar",
+        "Setel + bekisting",
+        "Inspeksi",
+        "Cor",
+        "Bongkar / pindah",
+      ];
+    }
+    return [
+      "Batch + mix/pour",
+      "Initial set",
+      "Pull forms",
+      "Steam cure",
+      "Unload + clean",
+    ];
+  }
+
+  function renderCurrentSetup() {
+    const c = caseData();
+    if (!c) return;
+    $("#current-title").textContent = `Current State — ${c.nama}`;
+    $("#current-desc").textContent = c.deskripsi;
+    $("#current-case-badge").textContent =
+      caseIdLabel() + " · Current State";
+
+    const flow = $("#current-process-flow");
+    flow.innerHTML = "";
+    const steps = processSteps(state.caseId);
+    steps.forEach((s, i) => {
+      const el = document.createElement("span");
+      el.className = "step";
+      el.textContent = s;
+      flow.appendChild(el);
+      if (i < steps.length - 1) {
+        const ar = document.createElement("span");
+        ar.className = "step-arrow";
+        ar.textContent = "→";
+        ar.setAttribute("aria-hidden", "true");
+        flow.appendChild(ar);
+      }
+    });
+
+    if (state.caseId === "insitu") {
+      const cur = c.current;
+      $("#current-process-note").textContent = `Sumber daya: ${cur.resources.bekisting} set bekisting, ${cur.resources.crane} crane, ${cur.resources.kruBekisting} kru bekisting, ${cur.resources.kruBesi} kru besi · zona ${c.zona} kolom · CT (jam): rakit ${cur.cycleTimeJam.rakit}, setel ${cur.cycleTimeJam.setelBekisting}, inspeksi ${cur.cycleTimeJam.inspeksi}, cor ${cur.cycleTimeJam.cor}, bongkar ${cur.cycleTimeJam.bongkar}`;
+    } else {
+      const cur = c.current;
+      $("#current-process-note").textContent = `Current: ${cur.crews} kru + ${cur.forms} form · kuantitas per form ${c.kuantitasPerForm} elemen · produktivitas acuan Halpin ~7,98 elemen/jam`;
+    }
+
+    const hasRun = !!state.runs[state.caseId].CS;
+    $("#current-status").textContent = hasRun ? "Sudah dijalankan" : "Belum dijalankan";
+    $("#current-status").className = `status-pill ${hasRun ? "done" : "pending"}`;
+    $("#btn-to-future").disabled = !hasRun;
+
+    if (hasRun) {
+      showRunResults("current", state.runs[state.caseId].CS);
+    } else {
+      $("#current-results").classList.add("hidden");
+    }
+  }
+
+  function caseIdLabel() {
+    return state.caseId === "insitu" ? "In-Situ" : "Precast";
+  }
+
+  function metricCards(result) {
+    const m = result.metrics;
+    const f = window.VSM_DATA.formatNum;
+    const rp = window.VSM_DATA.formatRp;
+    const isPrecast = result.caseId === "precast";
+
+    const items = [
+      {
+        label: "Produktivitas",
+        value: isPrecast ? f(m.produktivitasPerJam, 2) : f(m.produktivitas, 2),
+        unit: isPrecast ? "elemen/jam" : "kolom/hari",
+      },
+      {
+        label: "Lead time rata-rata",
+        value: f(m.leadTime, 1),
+        unit: "jam",
+      },
+      {
+        label: isPrecast ? "Utilisasi form" : "Utilisasi bekisting",
+        value: f(m.utilisasi.utama, 1),
+        unit: "%",
+      },
+      {
+        label: "WIP rata-rata",
+        value: f(m.wipRata, 2),
+        unit: "unit",
+      },
+      {
+        label: "Biaya operasi (horizon)",
+        value: rp(m.biayaOperasi),
+        unit: "",
+      },
+      {
+        label: "Investasi",
+        value: rp(m.investasi),
+        unit: "",
+      },
+      {
+        label: "Unit price estimasi",
+        value: rp(m.unitPrice),
+        unit: "/unit",
+      },
+      {
+        label: "Rasio VA",
+        value: f(m.vaRatio * 100, 1),
+        unit: "%",
+      },
+    ];
+
+    if (isPrecast) {
+      items.push({
+        label: "Utilisasi kru",
+        value: f(m.utilisasi.kru, 1),
+        unit: "%",
+      });
+      items.push({
+        label: "Utilisasi crane",
+        value: f(m.utilisasi.crane, 1),
+        unit: "%",
+      });
+    } else {
+      items.push({
+        label: "Utilisasi crane",
+        value: f(m.utilisasi.crane, 1),
+        unit: "%",
+      });
+      items.push({
+        label: "Unit selesai",
+        value: String(m.completed),
+        unit: `dalam ${f(m.hariSim, 1)} hari sim`,
+      });
+    }
+
+    return items
+      .map(
+        (it) => `
+      <div class="metric">
+        <span class="label">${it.label}</span>
+        <div class="value">${it.value}</div>
+        <span class="unit">${it.unit}</span>
+      </div>`
+      )
+      .join("");
+  }
+
+  function showRunResults(prefix, result) {
+    const box = $(`#${prefix}-results`);
+    box.classList.remove("hidden");
+    $(`#${prefix}-metrics`).innerHTML = metricCards(result);
+    $(`#${prefix}-bottleneck`).textContent = result.bottleneck;
+    const wasteEl = $(`#${prefix}-waste`);
+    wasteEl.innerHTML = result.waste.map((w) => `<li>${w}</li>`).join("");
+    if (prefix === "current") {
+      const note = $("#current-bottleneck-note");
+      if (note) {
+        note.textContent =
+          result.caseId === "precast"
+            ? `Kombinasi ${result.detail.crews} kru / ${result.detail.forms} form · output ${window.VSM_DATA.formatNum(result.metrics.produktivitasPerJam, 2)} elemen/jam`
+            : `Horizon ${result.metrics.horizonJam} jam simulasi · ${result.metrics.completed} kolom selesai`;
+      }
+    }
+    if (prefix === "future") {
+      $("#future-result-title").textContent = `Hasil — ${result.scenarioNama}`;
+    }
+    const chartPrefix = prefix === "current" ? "cs" : "fs";
+    requestAnimationFrame(() => {
+      window.VSM_CHARTS.renderRunCharts(chartPrefix, result);
+    });
+  }
+
+  function withLoading(barId, fn) {
+    const bar = $(`#${barId}`);
+    bar.classList.add("active");
+    bar.setAttribute("aria-hidden", "false");
+    return new Promise((resolve) => {
+      setTimeout(() => {
+        try {
+          const result = fn();
+          resolve(result);
+        } finally {
+          setTimeout(() => {
+            bar.classList.remove("active");
+            bar.setAttribute("aria-hidden", "true");
+          }, 200);
+        }
+      }, 350);
+    });
+  }
+
+  async function runCurrent() {
+    const scenario = caseData().current;
+    const result = await withLoading("current-loading", () =>
+      window.VSM_SIM.run(state.caseId, scenario)
+    );
+    state.runs[state.caseId].CS = result;
+    $("#current-status").textContent = "Sudah dijalankan";
+    $("#current-status").className = "status-pill done";
+    $("#btn-to-future").disabled = false;
+    showRunResults("current", result);
+  }
+
+  function renderScenarioList() {
+    const c = caseData();
+    const list = $("#scenario-list");
+    list.innerHTML = "";
+    if (!state.selectedScenario) {
+      state.selectedScenario = c.scenarios[0]?.id;
+    }
+    c.scenarios.forEach((s) => {
+      const label = document.createElement("label");
+      label.className = "scenario-option";
+      const checked = state.selectedScenario === s.id ? "checked" : "";
+      const invest =
+        s.investasi != null
+          ? window.VSM_DATA.formatRp(s.investasi)
+          : "—";
+      label.innerHTML = `
+        <input type="radio" name="scenario" value="${s.id}" ${checked} />
+        <div>
+          <div class="title">${s.id}. ${s.nama}</div>
+          <div class="desc">${s.deskripsi}</div>
+        </div>
+        <div class="invest">${invest}</div>
+      `;
+      label.querySelector("input").addEventListener("change", () => {
+        state.selectedScenario = s.id;
+      });
+      list.appendChild(label);
+    });
+
+    const hasAnyFuture = Object.keys(state.runs[state.caseId]).some((k) => k !== "CS");
+    $("#btn-to-compare").disabled = !(state.runs[state.caseId].CS && hasAnyFuture);
+
+    const lastId = state.selectedScenario;
+    if (state.runs[state.caseId][lastId]) {
+      showRunResults("future", state.runs[state.caseId][lastId]);
+    } else {
+      $("#future-results").classList.add("hidden");
+    }
+  }
+
+  async function runSelectedScenario() {
+    const id = state.selectedScenario;
+    const scenario = window.VSM_SIM.getScenario(state.caseId, id);
+    if (!scenario) return;
+    const result = await withLoading("future-loading", () =>
+      window.VSM_SIM.run(state.caseId, scenario)
+    );
+    state.runs[state.caseId][id] = result;
+    showRunResults("future", result);
+    $("#btn-to-compare").disabled = false;
+  }
+
+  function renderCompare() {
+    const runs = state.runs[state.caseId];
+    const ordered = [];
+    if (runs.CS) ordered.push(runs.CS);
+    const c = caseData();
+    c.scenarios.forEach((s) => {
+      if (runs[s.id]) ordered.push(runs[s.id]);
+    });
+
+    if (ordered.length < 1) {
+      $("#compare-empty").classList.remove("hidden");
+      $("#compare-content").classList.add("hidden");
+      return;
+    }
+
+    $("#compare-empty").classList.toggle("hidden", ordered.length >= 1);
+    $("#compare-content").classList.remove("hidden");
+    if (ordered.length === 1 && !Object.keys(runs).some((k) => k !== "CS")) {
+      $("#compare-empty").classList.remove("hidden");
+      $("#compare-empty").textContent =
+        "Current State sudah ada. Jalankan minimal satu skenario Future State untuk membandingkan.";
+    } else {
+      $("#compare-empty").classList.add("hidden");
+    }
+
+    const isPrecast = state.caseId === "precast";
+    const f = window.VSM_DATA.formatNum;
+    const rp = window.VSM_DATA.formatRp;
+
+    const headers = [
+      "Skenario",
+      isPrecast ? "Prod. (el/jam)" : "Prod. (kolom/hari)",
+      "Lead time (jam)",
+      "Utilisasi utama (%)",
+      "WIP rata-rata",
+      "Biaya operasi",
+      "Investasi",
+      "Unit price",
+      "Bottleneck",
+    ];
+
+    const thead = $("#compare-table thead");
+    thead.innerHTML = `<tr>${headers.map((h) => `<th>${h}</th>`).join("")}</tr>`;
+
+    const prodKey = (r) =>
+      isPrecast ? r.metrics.produktivitasPerJam : r.metrics.produktivitas;
+    const prods = ordered.map(prodKey);
+    const leads = ordered.map((r) => r.metrics.leadTime);
+    const utils = ordered.map((r) => r.metrics.utilisasi.utama);
+    const prices = ordered.map((r) => r.metrics.unitPrice);
+
+    const bestProd = Math.max(...prods);
+    const bestLead = Math.min(...leads);
+    const bestUtil = Math.max(...utils);
+    const positivePrices = prices.filter((p) => p > 0);
+    const bestPrice = positivePrices.length ? Math.min(...positivePrices) : 0;
+
+    const tbody = $("#compare-table tbody");
+    tbody.innerHTML = ordered
+      .map((r) => {
+        const p = prodKey(r);
+        const pCls = p === bestProd ? "best" : p === Math.min(...prods) ? "worst" : "";
+        const lCls =
+          r.metrics.leadTime === bestLead
+            ? "best"
+            : r.metrics.leadTime === Math.max(...leads)
+              ? "worst"
+              : "";
+        const uCls =
+          r.metrics.utilisasi.utama === bestUtil
+            ? "best"
+            : r.metrics.utilisasi.utama === Math.min(...utils)
+              ? "worst"
+              : "";
+        const prCls =
+          bestPrice > 0 && r.metrics.unitPrice === bestPrice
+            ? "best"
+            : r.metrics.unitPrice === Math.max(...prices)
+              ? "worst"
+              : "";
+
+        return `<tr>
+          <td>${r.scenarioNama}</td>
+          <td class="${pCls}">${f(p, 2)}</td>
+          <td class="${lCls}">${f(r.metrics.leadTime, 1)}</td>
+          <td class="${uCls}">${f(r.metrics.utilisasi.utama, 1)}</td>
+          <td>${f(r.metrics.wipRata, 2)}</td>
+          <td>${rp(r.metrics.biayaOperasi)}</td>
+          <td>${rp(r.metrics.investasi)}</td>
+          <td class="${prCls}">${rp(r.metrics.unitPrice)}</td>
+          <td style="text-align:left">${r.bottleneck}</td>
+        </tr>`;
+      })
+      .join("");
+
+    requestAnimationFrame(() => {
+      window.VSM_CHARTS.renderComparisonChart(ordered);
+    });
+  }
+
+  function resetRuns() {
+    if (!state.caseId) return;
+    state.runs[state.caseId] = {};
+    $("#future-results").classList.add("hidden");
+    $("#current-results").classList.add("hidden");
+    renderCurrentSetup();
+    renderCompare();
+  }
+
+  // Events
+  document.addEventListener("DOMContentLoaded", () => {
+    $$("[data-nav]").forEach((el) => {
+      el.addEventListener("click", (e) => {
+        e.preventDefault();
+        const view = el.dataset.nav;
+        if (el.tagName === "BUTTON" && el.disabled) return;
+        if (view === "home") {
+          setView("home");
+          return;
+        }
+        if (!state.caseId) return;
+        setView(view);
+      });
+    });
+
+    $$("[data-open-case]").forEach((btn) => {
+      btn.addEventListener("click", () => openCase(btn.dataset.openCase));
+    });
+
+    $$("[data-switch-case]").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        state.caseId = btn.dataset.switchCase;
+        state.selectedScenario =
+          window.VSM_DATA.cases[state.caseId].scenarios[0]?.id || null;
+        enableNav(["current", "future", "compare"]);
+        syncCaseSwitchers();
+        setView(state.view === "home" ? "current" : state.view);
+      });
+    });
+
+    $("#btn-run-current").addEventListener("click", runCurrent);
+    $("#btn-to-future").addEventListener("click", () => setView("future"));
+    $("#btn-run-scenario").addEventListener("click", runSelectedScenario);
+    $("#btn-to-compare").addEventListener("click", () => setView("compare"));
+    $("#btn-reset-runs").addEventListener("click", resetRuns);
+  });
+})();

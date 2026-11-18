@@ -1,0 +1,305 @@
+<!DOCTYPE html>
+<html lang="id">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Simulasi VSM — Operasi Konstruksi Berulang</title>
+    <meta
+      name="description"
+      content="Aplikasi bahan ajar Value Stream Mapping dan simulasi untuk kolom beton in-situ serta plant precast (client-side)."
+    />
+    <link rel="stylesheet" href="css/style.css" />
+    <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.7/dist/chart.umd.min.js" defer></script>
+    <script src="js/data.js" defer></script>
+    <script src="js/simulator.js" defer></script>
+    <script src="js/charts.js" defer></script>
+    <script src="js/app.js" defer></script>
+  </head>
+  <body>
+    <a class="skip-link" href="#main">Loncat ke konten</a>
+
+    <header class="app-header">
+      <div class="header-inner">
+        <a class="brand" href="#home" data-nav="home">
+          <span class="brand-mark" aria-hidden="true"></span>
+          <h1>Simulasi VSM</h1>
+          <span>Operasi berulang</span>
+        </a>
+        <nav class="nav-tabs" aria-label="Navigasi utama">
+          <button type="button" data-nav="home" class="active">Beranda</button>
+          <button type="button" data-nav="current" id="nav-current" disabled>
+            Current State
+          </button>
+          <button type="button" data-nav="future" id="nav-future" disabled>
+            Future State
+          </button>
+          <button type="button" data-nav="compare" id="nav-compare" disabled>
+            Perbandingan
+          </button>
+        </nav>
+      </div>
+    </header>
+
+    <main id="main">
+      <!-- HOME -->
+      <section id="view-home" class="view active" aria-labelledby="home-title">
+        <div class="hero">
+          <span class="hero-badge">Bahan ajar · VSM + simulasi</span>
+          <h2 id="home-title">Petakan aliran nilai, uji perbaikan sebelum ke lapangan</h2>
+          <p class="lead">
+            Aplikasi ini membantu mahasiswa menjalankan simulasi <em>current state</em>,
+            menemukan bottleneck dan waste, lalu membandingkan skenario
+            <em>future state</em> untuk dua operasi berulang: pengecoran kolom in-situ
+            dan produksi panel di plant precast.
+          </p>
+          <div class="note-ilustrasi">Semua angka bersifat contoh / ilustrasi sampai diganti data lapangan.</div>
+        </div>
+
+        <div class="case-grid">
+          <article class="case-card">
+            <h3>Kolom Beton In-Situ</h3>
+            <p>
+              Produk diam di lokasi; kru, bekisting, crane, dan pompa yang berpindah.
+              Unit aliran: satu kolom. Zona contoh: 4 kolom.
+            </p>
+            <div class="case-meta">
+              <span class="chip">Bekisting berputar</span>
+              <span class="chip">Tunggu inspeksi &amp; beton</span>
+              <span class="chip">CYCLONE-style</span>
+            </div>
+            <button type="button" class="btn btn-primary" data-open-case="insitu">
+              Buka kasus in-situ
+            </button>
+          </article>
+
+          <article class="case-card">
+            <h3>Plant Precast Panel</h3>
+            <p>
+              Produksi elemen di pabrik (Halpin Ch.14.3). Variabel kendali: jumlah kru
+              (2–5) dan jumlah form (2–8). Respons sistem dari tabel sensitivitas.
+            </p>
+            <div class="case-meta">
+              <span class="chip">Sensitivitas form &amp; kru</span>
+              <span class="chip">Tabel Halpin 14.4–14.8</span>
+              <span class="chip">Manufaktur-like</span>
+            </div>
+            <button type="button" class="btn btn-primary" data-open-case="precast">
+              Buka kasus precast
+            </button>
+          </article>
+        </div>
+
+        <aside class="principles">
+          <h3>Prinsip VSM untuk operasi berulang</h3>
+          <ul>
+            <li>Takt = waktu tersedia bersih / permintaan (atau kebutuhan zona).</li>
+            <li>Lead time mencakup tunggu &amp; WIP; rasio VA = process time / lead time.</li>
+            <li>Utilisasi sumber daya = waktu aktif / waktu tersedia; bottleneck = kendala terketat.</li>
+            <li>Simulasi siklus sumber daya menguji apakah future state dapat dicapai sebelum investasi lapangan.</li>
+          </ul>
+        </aside>
+      </section>
+
+      <!-- CURRENT STATE -->
+      <section id="view-current" class="view" aria-labelledby="current-title">
+        <div class="case-switch" role="tablist" aria-label="Pilih kasus">
+          <button type="button" data-switch-case="insitu" class="active">In-Situ</button>
+          <button type="button" data-switch-case="precast">Precast</button>
+        </div>
+
+        <div class="hero">
+          <span class="hero-badge" id="current-case-badge">Current State</span>
+          <h2 id="current-title">Current State</h2>
+          <p class="lead" id="current-desc"></p>
+          <div class="note-ilustrasi">Hasil simulasi bersifat ilustrasi untuk pembelajaran.</div>
+        </div>
+
+        <div class="panel">
+          <div class="panel-head">
+            <div>
+              <h3>Proses &amp; sumber daya</h3>
+              <p class="muted" id="current-process-note"></p>
+            </div>
+            <span class="status-pill pending" id="current-status">Belum dijalankan</span>
+          </div>
+          <div class="process-flow" id="current-process-flow"></div>
+          <div class="btn-row" style="margin-top: 1rem">
+            <button type="button" class="btn btn-primary" id="btn-run-current">
+              Jalankan Simulasi Current State
+            </button>
+            <button type="button" class="btn btn-secondary" id="btn-to-future" disabled>
+              Lanjut ke Future State
+            </button>
+          </div>
+          <div class="loading-bar" id="current-loading" aria-hidden="true"><span></span></div>
+        </div>
+
+        <div id="current-results" class="hidden">
+          <div class="panel">
+            <h3>Ringkasan indikator</h3>
+            <div class="metrics" id="current-metrics"></div>
+          </div>
+
+          <div class="panel">
+            <h3>Grafik selama simulasi</h3>
+            <div class="charts">
+              <div class="chart-card">
+                <h4>Throughput kumulatif</h4>
+                <div class="chart-wrap"><canvas id="cs-chart-throughput"></canvas></div>
+              </div>
+              <div class="chart-card">
+                <h4>WIP vs waktu</h4>
+                <div class="chart-wrap"><canvas id="cs-chart-wip"></canvas></div>
+              </div>
+              <div class="chart-card">
+                <h4>Utilisasi sumber daya</h4>
+                <div class="chart-wrap"><canvas id="cs-chart-util"></canvas></div>
+              </div>
+            </div>
+          </div>
+
+          <div class="panel">
+            <h3>Bottleneck &amp; waste</h3>
+            <div class="insight">
+              <div class="insight-box bottleneck">
+                <h4>Bottleneck utama</h4>
+                <div class="big" id="current-bottleneck">—</div>
+                <p class="muted" id="current-bottleneck-note"></p>
+              </div>
+              <div class="insight-box waste">
+                <h4>Waste teridentifikasi</h4>
+                <ul id="current-waste"></ul>
+              </div>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <!-- FUTURE STATE -->
+      <section id="view-future" class="view" aria-labelledby="future-title">
+        <div class="case-switch" role="tablist" aria-label="Pilih kasus">
+          <button type="button" data-switch-case="insitu">In-Situ</button>
+          <button type="button" data-switch-case="precast">Precast</button>
+        </div>
+
+        <div class="hero">
+          <span class="hero-badge">Future State · Improvements</span>
+          <h2 id="future-title">Pilih skenario perbaikan</h2>
+          <p class="lead">
+            Setiap skenario mengubah sumber daya atau kebijakan aliran. Jalankan satu per
+            satu, lalu bandingkan di halaman Perbandingan.
+          </p>
+          <div class="note-ilustrasi">Estimasi investasi dan biaya bersifat ilustrasi.</div>
+        </div>
+
+        <div class="panel">
+          <h3>Skenario tersedia</h3>
+          <div class="scenario-list" id="scenario-list"></div>
+          <div class="btn-row" style="margin-top: 1rem">
+            <button type="button" class="btn btn-primary" id="btn-run-scenario">
+              Jalankan Skenario Terpilih
+            </button>
+            <button type="button" class="btn btn-secondary" id="btn-to-compare" disabled>
+              Lihat Perbandingan
+            </button>
+          </div>
+          <div class="loading-bar" id="future-loading" aria-hidden="true"><span></span></div>
+        </div>
+
+        <div id="future-results" class="hidden">
+          <div class="panel">
+            <div class="panel-head">
+              <h3 id="future-result-title">Hasil skenario</h3>
+              <span class="status-pill done">Selesai</span>
+            </div>
+            <div class="metrics" id="future-metrics"></div>
+          </div>
+
+          <div class="panel">
+            <h3>Grafik skenario</h3>
+            <div class="charts">
+              <div class="chart-card">
+                <h4>Throughput kumulatif</h4>
+                <div class="chart-wrap"><canvas id="fs-chart-throughput"></canvas></div>
+              </div>
+              <div class="chart-card">
+                <h4>WIP vs waktu</h4>
+                <div class="chart-wrap"><canvas id="fs-chart-wip"></canvas></div>
+              </div>
+              <div class="chart-card">
+                <h4>Utilisasi sumber daya</h4>
+                <div class="chart-wrap"><canvas id="fs-chart-util"></canvas></div>
+              </div>
+            </div>
+          </div>
+
+          <div class="panel">
+            <h3>Bottleneck &amp; waste (setelah perbaikan)</h3>
+            <div class="insight">
+              <div class="insight-box bottleneck">
+                <h4>Bottleneck</h4>
+                <div class="big" id="future-bottleneck">—</div>
+              </div>
+              <div class="insight-box waste">
+                <h4>Catatan</h4>
+                <ul id="future-waste"></ul>
+              </div>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <!-- COMPARE -->
+      <section id="view-compare" class="view" aria-labelledby="compare-title">
+        <div class="case-switch" role="tablist" aria-label="Pilih kasus">
+          <button type="button" data-switch-case="insitu">In-Situ</button>
+          <button type="button" data-switch-case="precast">Precast</button>
+        </div>
+
+        <div class="hero">
+          <span class="hero-badge">Perbandingan skenario</span>
+          <h2 id="compare-title">Current vs Future State</h2>
+          <p class="lead">
+            Bandingkan produktivitas, lead time, utilisasi, biaya operasi, investasi, dan
+            unit price estimasi untuk skenario yang sudah dijalankan.
+          </p>
+        </div>
+
+        <div id="compare-empty" class="empty-state">
+          Belum ada hasil. Jalankan Current State dan minimal satu skenario Future State.
+        </div>
+
+        <div id="compare-content" class="hidden">
+          <div class="panel">
+            <div class="panel-head">
+              <h3>Tabel perbandingan</h3>
+              <button type="button" class="btn btn-ghost" id="btn-reset-runs">
+                Reset hasil kasus ini
+              </button>
+            </div>
+            <div class="table-wrap">
+              <table class="compare" id="compare-table">
+                <thead></thead>
+                <tbody></tbody>
+              </table>
+            </div>
+          </div>
+
+          <div class="panel">
+            <h3>Grafik indikator utama</h3>
+            <div class="chart-card">
+              <div class="chart-wrap tall"><canvas id="chart-compare"></canvas></div>
+            </div>
+          </div>
+        </div>
+      </section>
+    </main>
+
+    <footer class="app-footer">
+      <p>
+        Simulasi VSM · client-side only · merujuk kerangka Abduh (18 Nov 2026) dan
+        Halpin &amp; Riggs Ch.14.3 · angka ilustrasi
+      </p>
+    </footer>
+  </body>
+</html>

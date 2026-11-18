@@ -52,7 +52,48 @@
         renderCompare();
       }
     }
+    refreshGuide();
     window.scrollTo({ top: 0, behavior: "smooth" });
+  }
+
+  function guideContext() {
+    const runs = state.caseId ? state.runs[state.caseId] : null;
+    const hasExportReady = !!(
+      runs &&
+      (runs.CS || Object.keys(runs).some((k) => k !== "CS"))
+    );
+    return {
+      caseId: state.caseId,
+      view: state.view,
+      runs: state.runs,
+      hasExportReady,
+    };
+  }
+
+  function refreshGuide() {
+    if (!window.VSM_COACH) return;
+    const html = window.VSM_COACH.guideHtml(guideContext());
+    const slotCurrent = $("#guide-slot-current");
+    const slotFuture = $("#guide-slot-future");
+    if (slotCurrent) {
+      slotCurrent.innerHTML = state.view === "current" ? html : "";
+    }
+    if (slotFuture) {
+      slotFuture.innerHTML = state.view === "future" ? html : "";
+    }
+  }
+
+  function fillInterpretation(prefix, result) {
+    const body = $(`#${prefix}-interpret`);
+    const next = $(`#${prefix}-interpret-next`);
+    if (!body || !window.VSM_COACH) return;
+    const baseline =
+      result.scenarioId !== "CS"
+        ? state.runs[result.caseId]?.CS || null
+        : null;
+    const interp = window.VSM_COACH.buildInterpretation(result, { baseline });
+    body.innerHTML = interp.html;
+    if (next) next.textContent = interp.next;
   }
 
   function openCase(caseId, phase = "current") {
@@ -118,6 +159,7 @@
     } else {
       $("#current-results").classList.add("hidden");
     }
+    refreshGuide();
   }
 
   function caseIdLabel() {
@@ -258,6 +300,7 @@
   function showRunResults(prefix, result) {
     const box = $(`#${prefix}-results`);
     box.classList.remove("hidden");
+    fillInterpretation(prefix, result);
     $(`#${prefix}-metrics`).innerHTML = metricCardsSystem(result);
     const resEl = $(`#${prefix}-metrics-resource`);
     if (resEl) resEl.innerHTML = metricCardsResource(result);
@@ -302,6 +345,7 @@
     requestAnimationFrame(() => {
       window.VSM_CHARTS.renderRunCharts(chartPrefix, result);
     });
+    refreshGuide();
   }
 
   function withLoading(barId, fn) {
@@ -333,6 +377,67 @@
     $("#current-status").className = "status-pill done";
     $("#btn-to-future").disabled = false;
     showRunResults("current", result);
+    // Setelah run: arahkan perhatian ke interpretasi
+    const interpret = $("#current-interpret");
+    if (interpret) {
+      interpret.closest(".panel")?.scrollIntoView({
+        behavior: "smooth",
+        block: "start",
+      });
+    }
+  }
+
+  function handleExport(kind) {
+    if (!state.caseId || !window.VSM_COACH) return;
+    const runs = state.runs[state.caseId];
+    if (!runs || !Object.keys(runs).length) {
+      window.alert("Belum ada hasil simulasi untuk diekspor. Jalankan Current State dulu.");
+      return;
+    }
+    if (kind === "csv") {
+      window.VSM_COACH.exportCsv(state.caseId, runs);
+      return;
+    }
+    if (kind === "text") {
+      window.VSM_COACH.exportText(state.caseId, runs);
+      return;
+    }
+    if (kind === "png-current") {
+      const n = window.VSM_COACH.exportChartPngs(
+        ["cs-chart-throughput", "cs-chart-wip", "cs-chart-util"],
+        `simvsm-${state.caseId}-cs`
+      );
+      if (!n.length) {
+        window.alert("Grafik belum siap. Jalankan simulasi lalu coba lagi.");
+      }
+      return;
+    }
+    if (kind === "png-future") {
+      const n = window.VSM_COACH.exportChartPngs(
+        ["fs-chart-throughput", "fs-chart-wip", "fs-chart-util"],
+        `simvsm-${state.caseId}-fs`
+      );
+      if (!n.length) {
+        window.alert("Grafik future belum siap. Tetapkan skenario dulu.");
+      }
+      return;
+    }
+    if (kind === "png-compare") {
+      const n = window.VSM_COACH.exportChartPngs(
+        [
+          "chart-compare-prod",
+          "chart-compare-lead",
+          "chart-compare-util",
+          "chart-compare-price",
+        ],
+        `simvsm-${state.caseId}-banding`
+      );
+      if (!n.length) {
+        window.alert(
+          "Grafik banding belum siap. Jalankan Current + minimal satu Future State."
+        );
+      }
+    }
   }
 
   let previewTimer = null;
@@ -398,6 +503,7 @@
     }
 
     scheduleWizardPreview();
+    refreshGuide();
   }
 
   function renderKapasitasStep(caseGuide, draft) {
@@ -858,6 +964,7 @@
       renderWizard();
       renderCompare();
     }
+    refreshGuide();
   }
 
   // Events — delegation agar tetap hidup meski DOM diganti / init terlambat
@@ -926,6 +1033,33 @@
       }
       if (e.target.closest("#btn-reset-runs")) {
         resetRuns();
+        return;
+      }
+
+      const guideToggle = e.target.closest("[data-guide-toggle]");
+      if (guideToggle) {
+        const next = !window.VSM_COACH.isGuideCollapsed();
+        window.VSM_COACH.setGuideCollapsed(next);
+        refreshGuide();
+        return;
+      }
+
+      if (e.target.closest("[data-guide-open]")) {
+        window.VSM_COACH.setGuideCollapsed(false);
+        if (state.view === "home") {
+          const homeGuide = document.querySelector(".guide-home");
+          homeGuide?.scrollIntoView({ behavior: "smooth", block: "start" });
+        } else {
+          refreshGuide();
+          const panel = document.querySelector("#guide-panel");
+          panel?.scrollIntoView({ behavior: "smooth", block: "start" });
+        }
+        return;
+      }
+
+      const exportBtn = e.target.closest("[data-export]");
+      if (exportBtn) {
+        handleExport(exportBtn.dataset.export);
       }
     });
 

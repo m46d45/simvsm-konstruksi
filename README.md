@@ -23,10 +23,11 @@ Buka `http://127.0.0.1:8765` di browser.
 
 ## Alur penggunaan
 
-1. Dari **Beranda**, atau langsung lewat navigasi kanan: pilih operasi **In-Situ** atau **Precast**.
-2. Di dalam operasi, pilih tahap **Current State** atau **Future State**.
-3. **Current State:** baca narasi/resource, peta VSM, jalankan simulasi → indikator sistem & resource.
-4. **Future State (wizard 3 fase):** (1) kapasitas resource terbatas → (2) kebijakan aliran → (3) struktur proses, lalu siklus ulang. Setiap “Jalankan fase ini” dibanding ke Current State di bawah halaman.
+1. Dari **Beranda**, ikuti **Panduan langkah pertama** (atau tombol **Panduan** di header), lalu pilih operasi **In-Situ** atau **Precast**.
+2. Di dalam operasi: **Current State** → baca narasi/resource & peta VSM → jalankan simulasi.
+3. Baca **Interpretasi singkat** (bottleneck, lead time, WIP, saran langkah) sebelum mengulik grafik.
+4. **Future State (wizard 3 fase):** (1) kapasitas → (2) kebijakan → (3) proses; banding otomatis vs Current State di bawah halaman.
+5. **Ekspor:** unduh ringkasan `.txt`, metrik/banding `.csv`, atau PNG grafik untuk laporan.
 
 ### Sistem vs resource
 
@@ -42,6 +43,7 @@ Buka `http://127.0.0.1:8765` di browser.
 ├── css/style.css
 ├── js/
 │   ├── app.js          # navigasi & UI
+│   ├── coach.js        # panduan, interpretasi hasil, ekspor
 │   ├── simulator.js    # DES gaya CYCLONE + lookup Halpin
 │   ├── vsm-map.js      # peta VSM simbol standar (SVG)
 │   ├── charts.js       # Chart.js wrappers

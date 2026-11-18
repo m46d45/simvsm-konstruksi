@@ -14,6 +14,7 @@
     <script src="js/simulator.js" defer></script>
     <script src="js/vsm-map.js" defer></script>
     <script src="js/charts.js" defer></script>
+    <script src="js/coach.js" defer></script>
     <script src="js/app.js" defer></script>
   </head>
   <body>
@@ -34,6 +35,9 @@
           <button type="button" data-nav-case="precast" id="nav-precast">
             Precast
           </button>
+          <button type="button" class="btn-guide-nav" data-guide-open title="Buka panduan langkah">
+            Panduan
+          </button>
         </nav>
       </div>
     </header>
@@ -52,6 +56,60 @@
           </p>
           <div class="note-ilustrasi">Semua angka bersifat contoh / ilustrasi sampai diganti data lapangan.</div>
         </div>
+
+        <aside class="guide-panel guide-home" aria-label="Panduan langkah pertama">
+          <div class="guide-head">
+            <div>
+              <h3>Panduan langkah pertama</h3>
+              <p class="muted">Ikuti urutan ini agar simulasi terbaca, bukan hanya “dijalankan”.</p>
+            </div>
+          </div>
+          <ol class="guide-steps guide-steps-home">
+            <li>
+              <span class="guide-check" aria-hidden="true">1</span>
+              <div>
+                <strong>Pilih operasi</strong>
+                <span class="guide-tip">In-Situ (produk diam) atau Precast (produk bergerak).</span>
+              </div>
+            </li>
+            <li>
+              <span class="guide-check" aria-hidden="true">2</span>
+              <div>
+                <strong>Baca narasi &amp; lihat peta VSM</strong>
+                <span class="guide-tip">Resource, urutan kerja, lalu simbol standar di peta.</span>
+              </div>
+            </li>
+            <li>
+              <span class="guide-check" aria-hidden="true">3</span>
+              <div>
+                <strong>Jalankan Current State</strong>
+                <span class="guide-tip">Baca interpretasi otomatis: bottleneck, lead time, WIP.</span>
+              </div>
+            </li>
+            <li>
+              <span class="guide-check" aria-hidden="true">4</span>
+              <div>
+                <strong>Future State 3 fase</strong>
+                <span class="guide-tip">Kapasitas → kebijakan → proses; tetapkan tiap fase.</span>
+              </div>
+            </li>
+            <li>
+              <span class="guide-check" aria-hidden="true">5</span>
+              <div>
+                <strong>Bandingkan &amp; ekspor</strong>
+                <span class="guide-tip">Tabel banding di bawah Future State; unduh CSV/teks/PNG.</span>
+              </div>
+            </li>
+          </ol>
+          <div class="btn-row guide-cta">
+            <button type="button" class="btn btn-primary" data-open-case="insitu">
+              Mulai: In-Situ
+            </button>
+            <button type="button" class="btn btn-secondary" data-open-case="precast">
+              Mulai: Precast
+            </button>
+          </div>
+        </aside>
 
         <div class="case-grid">
           <article class="case-card">
@@ -106,6 +164,8 @@
           <button type="button" data-phase="future">Future State</button>
         </div>
 
+        <div id="guide-slot-current"></div>
+
         <div class="hero">
           <span class="hero-badge" id="current-case-badge">Current State</span>
           <h2 id="current-title">Current State</h2>
@@ -150,6 +210,28 @@
         </div>
 
         <div id="current-results" class="hidden">
+          <div class="panel interpret-panel">
+            <div class="panel-head">
+              <div>
+                <h3>Interpretasi singkat</h3>
+                <p class="muted panel-note">Bacaan otomatis dari hasil simulasi — mulai dari sini sebelum mengulik grafik.</p>
+              </div>
+            </div>
+            <div class="interpret-body" id="current-interpret"></div>
+            <p class="interpret-next" id="current-interpret-next"></p>
+            <div class="btn-row export-row">
+              <button type="button" class="btn btn-secondary" data-export="text">
+                Unduh ringkasan (.txt)
+              </button>
+              <button type="button" class="btn btn-secondary" data-export="csv">
+                Unduh metrik (.csv)
+              </button>
+              <button type="button" class="btn btn-ghost" data-export="png-current">
+                Unduh grafik PNG
+              </button>
+            </div>
+          </div>
+
           <div class="panel">
             <h3>Indikator sistem</h3>
             <p class="muted panel-note">
@@ -208,6 +290,8 @@
           <button type="button" data-phase="future" class="active">Future State</button>
         </div>
 
+        <div id="guide-slot-future"></div>
+
         <div class="hero">
           <span class="hero-badge" id="future-case-badge">Future State</span>
           <h2 id="future-title">Wizard Future State</h2>
@@ -250,6 +334,29 @@
         </div>
 
         <div id="future-results" class="hidden">
+          <div class="panel interpret-panel">
+            <div class="panel-head">
+              <div>
+                <h3>Interpretasi singkat</h3>
+                <p class="muted panel-note">Efek skenario vs Current State, dalam bahasa biasa.</p>
+              </div>
+              <span class="status-pill done">Selesai</span>
+            </div>
+            <div class="interpret-body" id="future-interpret"></div>
+            <p class="interpret-next" id="future-interpret-next"></p>
+            <div class="btn-row export-row">
+              <button type="button" class="btn btn-secondary" data-export="text">
+                Unduh ringkasan (.txt)
+              </button>
+              <button type="button" class="btn btn-secondary" data-export="csv">
+                Unduh metrik (.csv)
+              </button>
+              <button type="button" class="btn btn-ghost" data-export="png-future">
+                Unduh grafik PNG
+              </button>
+            </div>
+          </div>
+
           <div class="panel">
             <div class="panel-head">
               <h3 id="future-result-title">Hasil skenario</h3>
@@ -314,9 +421,20 @@
                 untuk melihat efek kapasitas, kebijakan, lalu proses.
               </p>
             </div>
-            <button type="button" class="btn btn-ghost" id="btn-reset-runs">
-              Reset hasil operasi ini
-            </button>
+            <div class="btn-row" style="gap:0.4rem;flex-wrap:wrap;justify-content:flex-end">
+              <button type="button" class="btn btn-secondary" data-export="csv">
+                Unduh CSV banding
+              </button>
+              <button type="button" class="btn btn-secondary" data-export="text">
+                Unduh laporan .txt
+              </button>
+              <button type="button" class="btn btn-ghost" data-export="png-compare">
+                Unduh grafik banding
+              </button>
+              <button type="button" class="btn btn-ghost" id="btn-reset-runs">
+                Reset hasil operasi ini
+              </button>
+            </div>
           </div>
 
           <div id="compare-empty" class="empty-state">

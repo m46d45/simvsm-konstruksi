@@ -1322,3 +1322,183 @@ footer.app-footer {
   border-bottom: 2px solid #1c2421;
   display: inline-block;
 }
+
+/* —— Panduan langkah —— */
+.btn-guide-nav {
+  border: 1px dashed var(--teal) !important;
+  color: var(--teal-deep) !important;
+}
+
+.btn-guide-nav:hover {
+  background: var(--teal-soft) !important;
+}
+
+.guide-panel {
+  margin: 0 0 1.25rem;
+  padding: 1rem 1.15rem 1.1rem;
+  background: linear-gradient(135deg, #f7fbf9 0%, #f4efe4 100%);
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  box-shadow: var(--shadow);
+}
+
+.guide-home {
+  margin-top: 0.25rem;
+}
+
+.guide-head {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 0.75rem;
+  flex-wrap: wrap;
+}
+
+.guide-head h3 {
+  margin: 0;
+  font-family: var(--font-display);
+  font-size: 1.15rem;
+}
+
+.guide-head .muted {
+  margin: 0.2rem 0 0;
+}
+
+.guide-actions {
+  display: flex;
+  gap: 0.35rem;
+}
+
+.btn-sm {
+  padding: 0.3rem 0.7rem !important;
+  font-size: 0.85rem !important;
+}
+
+.guide-steps {
+  list-style: none;
+  margin: 0.9rem 0 0;
+  padding: 0;
+  display: grid;
+  gap: 0.55rem;
+}
+
+.guide-steps-home {
+  grid-template-columns: 1fr;
+}
+
+@media (min-width: 720px) {
+  .guide-steps-home {
+    grid-template-columns: 1fr 1fr;
+  }
+}
+
+.guide-steps li {
+  display: grid;
+  grid-template-columns: auto 1fr;
+  gap: 0.7rem;
+  align-items: start;
+  padding: 0.55rem 0.65rem;
+  border-radius: 10px;
+  border: 1px solid transparent;
+  background: rgba(255, 255, 255, 0.55);
+}
+
+.guide-steps li.current {
+  border-color: var(--teal);
+  background: #fff;
+  box-shadow: 0 0 0 1px rgba(15, 107, 92, 0.12);
+}
+
+.guide-steps li.done {
+  opacity: 0.78;
+}
+
+.guide-steps li.done .guide-check {
+  background: var(--ok);
+  color: #fff;
+  border-color: var(--ok);
+}
+
+.guide-check {
+  width: 1.55rem;
+  height: 1.55rem;
+  border-radius: 50%;
+  border: 1.5px solid var(--steel);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 0.75rem;
+  font-weight: 700;
+  color: var(--steel);
+  background: #fff;
+  flex-shrink: 0;
+}
+
+.guide-steps strong {
+  display: block;
+  font-size: 0.95rem;
+}
+
+.guide-tip {
+  display: block;
+  font-size: 0.82rem;
+  color: var(--muted);
+  margin-top: 0.12rem;
+}
+
+.guide-foot {
+  margin: 0.85rem 0 0;
+  font-size: 0.88rem;
+}
+
+.guide-cta {
+  margin-top: 1rem;
+}
+
+.guide-panel.collapsed {
+  padding-bottom: 0.85rem;
+}
+
+/* —— Interpretasi & ekspor —— */
+.interpret-panel {
+  border-color: rgba(15, 107, 92, 0.35);
+  background: linear-gradient(180deg, #f3faf7 0%, var(--panel) 55%);
+}
+
+.interpret-body {
+  font-size: 0.98rem;
+  color: var(--ink);
+}
+
+.interpret-body p {
+  margin: 0 0 0.65rem;
+}
+
+.interpret-body p:last-child {
+  margin-bottom: 0;
+}
+
+.interpret-next {
+  margin: 0.85rem 0 0;
+  padding: 0.65rem 0.8rem;
+  border-left: 3px solid var(--amber);
+  background: var(--amber-soft);
+  color: var(--ink-soft);
+  font-size: 0.92rem;
+}
+
+.export-row {
+  margin-top: 1rem;
+  flex-wrap: wrap;
+}
+
+@media (max-width: 640px) {
+  .guide-head {
+    flex-direction: column;
+  }
+}
+
+.guide-steps.is-collapsed,
+.guide-foot.is-collapsed {
+  display: none;
+}

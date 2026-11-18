@@ -418,41 +418,65 @@
     renderCompare();
   }
 
-  // Events
-  document.addEventListener("DOMContentLoaded", () => {
-    $$("[data-nav]").forEach((el) => {
-      el.addEventListener("click", (e) => {
+  // Events — delegation agar tetap hidup meski DOM diganti / init terlambat
+  function bindUi() {
+    document.body.addEventListener("click", (e) => {
+      const openBtn = e.target.closest("[data-open-case]");
+      if (openBtn) {
+        openCase(openBtn.dataset.openCase);
+        return;
+      }
+
+      const nav = e.target.closest("[data-nav]");
+      if (nav) {
         e.preventDefault();
-        const view = el.dataset.nav;
-        if (el.tagName === "BUTTON" && el.disabled) return;
+        const view = nav.dataset.nav;
+        if (nav.tagName === "BUTTON" && nav.disabled) return;
         if (view === "home") {
           setView("home");
           return;
         }
         if (!state.caseId) return;
         setView(view);
-      });
-    });
+        return;
+      }
 
-    $$("[data-open-case]").forEach((btn) => {
-      btn.addEventListener("click", () => openCase(btn.dataset.openCase));
-    });
-
-    $$("[data-switch-case]").forEach((btn) => {
-      btn.addEventListener("click", () => {
-        state.caseId = btn.dataset.switchCase;
+      const switchBtn = e.target.closest("[data-switch-case]");
+      if (switchBtn) {
+        state.caseId = switchBtn.dataset.switchCase;
         state.selectedScenario =
           window.VSM_DATA.cases[state.caseId].scenarios[0]?.id || null;
         enableNav(["current", "future", "compare"]);
         syncCaseSwitchers();
         setView(state.view === "home" ? "current" : state.view);
-      });
-    });
+        return;
+      }
 
-    $("#btn-run-current").addEventListener("click", runCurrent);
-    $("#btn-to-future").addEventListener("click", () => setView("future"));
-    $("#btn-run-scenario").addEventListener("click", runSelectedScenario);
-    $("#btn-to-compare").addEventListener("click", () => setView("compare"));
-    $("#btn-reset-runs").addEventListener("click", resetRuns);
-  });
+      if (e.target.closest("#btn-run-current")) {
+        runCurrent();
+        return;
+      }
+      if (e.target.closest("#btn-to-future")) {
+        setView("future");
+        return;
+      }
+      if (e.target.closest("#btn-run-scenario")) {
+        runSelectedScenario();
+        return;
+      }
+      if (e.target.closest("#btn-to-compare")) {
+        setView("compare");
+        return;
+      }
+      if (e.target.closest("#btn-reset-runs")) {
+        resetRuns();
+      }
+    });
+  }
+
+  if (document.readyState === "loading") {
+    document.addEventListener("DOMContentLoaded", bindUi);
+  } else {
+    bindUi();
+  }
 })();

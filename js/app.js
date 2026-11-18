@@ -319,6 +319,34 @@
     $("#btn-to-compare").disabled = false;
   }
 
+  /** Jalankan semua alternatif agar grafik perbandingan berisi CS + seluruh skenario */
+  async function runAllScenarios() {
+    const c = caseData();
+    if (!c) return;
+    if (!state.runs[state.caseId].CS) {
+      const cs = await withLoading("future-loading", () =>
+        window.VSM_SIM.run(state.caseId, c.current)
+      );
+      state.runs[state.caseId].CS = cs;
+    }
+    const results = await withLoading("future-loading", () => {
+      const out = [];
+      c.scenarios.forEach((s) => {
+        const r = window.VSM_SIM.run(state.caseId, s);
+        state.runs[state.caseId][s.id] = r;
+        out.push(r);
+      });
+      return out;
+    });
+    const last = results[results.length - 1];
+    if (last) {
+      state.selectedScenario = last.scenarioId;
+      showRunResults("future", last);
+    }
+    $("#btn-to-compare").disabled = false;
+    renderScenarioList();
+  }
+
   function renderCompare() {
     const runs = state.runs[state.caseId];
     const ordered = [];
@@ -466,6 +494,10 @@
       }
       if (e.target.closest("#btn-run-scenario")) {
         runSelectedScenario();
+        return;
+      }
+      if (e.target.closest("#btn-run-all-scenarios")) {
+        runAllScenarios();
         return;
       }
       if (e.target.closest("#btn-to-compare")) {

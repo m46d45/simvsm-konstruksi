@@ -101,7 +101,7 @@
 
     const items = [
       {
-        label: "Produktivitas",
+        label: isPrecast ? "Produktivitas" : "Produktivitas (simulasi)",
         value: isPrecast ? f(m.produktivitasPerJam, 2) : f(m.produktivitas, 2),
         unit: isPrecast ? "elemen/jam" : "kolom/hari",
       },
@@ -154,6 +154,16 @@
         unit: "%",
       });
     } else {
+      const outLap =
+        result.detail?.outputAktual ??
+        window.VSM_DATA.cases.insitu.outputAktualLapangan;
+      if (outLap != null) {
+        items.push({
+          label: "Output aktual lapangan",
+          value: f(outLap, 1),
+          unit: "kolom/hari",
+        });
+      }
       items.push({
         label: "Utilisasi crane",
         value: f(m.utilisasi.crane, 1),

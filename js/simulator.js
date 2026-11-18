@@ -113,12 +113,11 @@ window.VSM_SIM = (() => {
     const rng = mulberry32(seed);
 
     const R = { ...scenario.resources };
-    const CT = { ...scenario.cycleTimeJam };
+    const CT = window.VSM_DATA.normalizeCycleTime(scenario.cycleTimeJam);
     const W = { ...scenario.waitingJam };
     const nForms = R.bekisting;
 
-    const processTime =
-      CT.rakit + CT.setelBekisting + CT.inspeksi + CT.cor + CT.bongkar;
+    const processTime = window.VSM_DATA.processTimeJam(CT);
 
     let craneFree = 0;
     let nextColumnId = 1;
@@ -206,9 +205,17 @@ window.VSM_SIM = (() => {
       }
 
       if (ev.type === "readySetel") {
-        const craneDur = CT.setelBekisting * 0.45;
+        // Setel sangkar: butuh crane
+        const craneDur = Math.max(0.15, CT.setel * 0.85);
         const start = acquireCrane(ev.time, craneDur);
-        schedule(start + CT.setelBekisting, "readyInspeksi", { colId: ev.colId });
+        schedule(start + CT.setel, "readyBekisting", { colId: ev.colId });
+      }
+
+      if (ev.type === "readyBekisting") {
+        // Pasang bekisting: kru; crane sedikit untuk bantu
+        const craneDur = Math.max(0.1, CT.bekisting * 0.15);
+        const start = acquireCrane(ev.time, craneDur);
+        schedule(start + CT.bekisting, "readyInspeksi", { colId: ev.colId });
       }
 
       if (ev.type === "readyInspeksi") {
@@ -310,6 +317,8 @@ window.VSM_SIM = (() => {
         waiting: W,
         resources: R,
         zona,
+        outputAktual: scenario.outputAktual ?? null,
+        sumberData: scenario.sumberData || null,
       },
     };
   }

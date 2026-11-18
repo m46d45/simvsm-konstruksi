@@ -28,15 +28,25 @@ window.VSM_MAP = (() => {
 
   function narrativeInsitu(scenario) {
     const R = scenario.resources;
-    const CT = scenario.cycleTimeJam;
+    const CT = window.VSM_DATA.normalizeCycleTime(scenario.cycleTimeJam);
     const W = scenario.waitingJam;
     const zona = window.VSM_DATA.cases.insitu.zona;
+    const outAktual =
+      scenario.outputAktual ??
+      window.VSM_DATA.cases.insitu.outputAktualLapangan;
+    const sumber =
+      scenario.sumberData === "lapangan"
+        ? "data lapangan zona contoh"
+        : scenario.sumberData === "lapangan+skenario"
+          ? "baseline lapangan + asumsi skenario"
+          : "parameter skenario";
     const steps = [
-      `Fabrikasi sangkar di yard (CT ≈ ${CT.rakit} jam)`,
-      `Angkut & setel sangkar, pasang bekisting (CT ≈ ${CT.setelBekisting} jam; butuh crane)`,
-      `Inspeksi / izin cor (CT ≈ ${CT.inspeksi} jam; tunggu tipikal ≈ ${W.inspeksi} jam)`,
-      `Pengecoran (CT ≈ ${CT.cor} jam; tunggu beton tipikal ≈ ${W.beton} jam)`,
-      `Curing singkat, bongkar bekisting, pindah set ke kolom berikutnya (CT ≈ ${CT.bongkar} jam)`,
+      `Fabrikasi sangkar di yard (CT ${CT.rakit} jam)`,
+      `Angkut & setel sangkar (CT ${CT.setel} jam; butuh crane)`,
+      `Pasang bekisting (CT ${CT.bekisting} jam)`,
+      `Inspeksi / izin cor (CT ${CT.inspeksi} jam; tunggu tipikal ${W.inspeksi} jam)`,
+      `Pengecoran (CT ${CT.cor} jam; tunggu beton tipikal ${W.beton} jam)`,
+      `Bongkar bekisting & pindah set (CT ${CT.bongkar} jam; tunggu crane tipikal ${W.crane} jam)`,
     ];
     const resources = [
       { nama: "Set bekisting", jumlah: R.bekisting, peran: "Kendala utama ukuran zona; berputar antar kolom" },
@@ -45,20 +55,28 @@ window.VSM_MAP = (() => {
       { nama: "Kru bekisting", jumlah: R.kruBekisting, peran: "Pasang & bongkar bekisting" },
       { nama: "Pompa / truk mixer", jumlah: R.pompa, peran: "Pengecoran; sering jadi sumber tunggu" },
     ];
+    const biaya = scenario.biayaOperasiHarian
+      ? window.VSM_DATA.formatRp(scenario.biayaOperasiHarian)
+      : "—";
     return `
       <div class="narasi-blok">
         <p class="narasi-lead">
           <strong>Unit aliran:</strong> satu kolom beton bertulang.
-          <strong>Zona contoh:</strong> ${zona} kolom (biasanya = jumlah set bekisting).
-          Produk diam di lokasi; kru, bekisting, crane, dan pompa yang berpindah dari kolom ke kolom.
-          Ini operasi berulang: urutan proses relatif tetap, ada WIP/antrean, dan takt zona dapat didefinisikan.
+          <strong>Zona contoh:</strong> ${zona} kolom.
+          Produk diam di lokasi; kru, bekisting, crane, dan pompa yang berpindah.
+          Sumber angka: <strong>${esc(sumber)}</strong>${
+            outAktual != null
+              ? `; output aktual zona ≈ <strong>${fNum(outAktual, 1)} kolom/hari</strong>`
+              : ""
+          }.
+          Biaya operasi harian zona: <strong>${biaya}</strong>.
         </p>
         <h4>Urutan proses (narasi)</h4>
         <ol class="narasi-steps">${steps.map((s) => `<li>${esc(s)}</li>`).join("")}</ol>
-        <h4>Kebutuhan sumber daya (jumlah ilustrasi)</h4>
+        <h4>Kebutuhan sumber daya</h4>
         ${resourceTable(resources)}
         <p class="muted narasi-foot">
-          Setelah sumber daya dan urutan jelas, aliran digambar sebagai peta VSM di bawah
+          Setelah urutan dan resource jelas, aliran dipetakan pada VSM di bawah
           (process box, segitiga WIP, timeline VA/NVA).
         </p>
       </div>`;
@@ -124,15 +142,16 @@ window.VSM_MAP = (() => {
   }
 
   function buildInsituMap(scenario, metrics) {
-    const CT = scenario.cycleTimeJam;
+    const CT = window.VSM_DATA.normalizeCycleTime(scenario.cycleTimeJam);
     const W = scenario.waitingJam;
     const R = scenario.resources;
     const steps = [
       { name: "Rakit sangkar", ct: CT.rakit, op: R.kruBesi, note: "Yard" },
+      { name: "Setel sangkar", ct: CT.setel, op: R.crane, note: "crane" },
       {
-        name: "Setel + bekisting",
-        ct: CT.setelBekisting,
-        op: R.kruBekisting + R.crane,
+        name: "Bekisting",
+        ct: CT.bekisting,
+        op: R.kruBekisting,
         note: `${R.bekisting} set`,
       },
       {
@@ -155,13 +174,19 @@ window.VSM_MAP = (() => {
         qty: scenario.pullFabrikasi ? scenario.wipSangkarMax || 4 : "menumpuk",
         wait: scenario.pullFabrikasi ? "≤1 zona" : "push",
       },
+      { label: "Siap bekisting", qty: "1–2", wait: "setel selesai" },
       { label: "Siap inspeksi", qty: "1–2", wait: `${fNum(W.inspeksi, 1)} jam` },
       { label: "Siap cor", qty: "1–3", wait: `${fNum(W.beton, 1)} jam` },
       { label: "Curing", qty: R.bekisting, wait: "sebelum bongkar" },
     ];
-    const processTime = steps.reduce((s, p) => s + p.ct, 0);
+    const processTime = window.VSM_DATA.processTimeJam(CT);
     const leadTime =
       metrics?.leadTime ?? processTime + W.inspeksi + W.beton + W.crane * 0.5;
+    const outAktual =
+      scenario.outputAktual ??
+      window.VSM_DATA.cases.insitu.outputAktualLapangan;
+    const sumber =
+      scenario.sumberData === "lapangan" ? "data lapangan" : "skenario";
     return {
       title: scenario.nama || "Current State",
       supplier: "Yard tulangan &\nready-mix",
@@ -169,18 +194,21 @@ window.VSM_MAP = (() => {
       steps,
       inventories,
       infoFlows: [
-        { from: 2, label: "Minta inspeksi", style: "manual" },
-        { from: 3, label: "Pesan beton", style: "manual" },
+        { from: 3, label: "Minta inspeksi", style: "manual" },
+        { from: 4, label: "Pesan beton", style: "manual" },
       ],
       returnLoop: {
-        from: 4,
-        to: 1,
+        from: 5,
+        to: 2,
         label: `Return ${R.bekisting} set bekisting`,
       },
       processTime,
       leadTime,
       vaRatio: processTime / Math.max(leadTime, processTime),
-      taktNote: "Takt zona ditentukan set bekisting / laju cor",
+      taktNote:
+        outAktual != null
+          ? `Sumber: ${sumber} · output aktual ≈ ${fNum(outAktual, 1)} kolom/hari · takt zona ≈ set bekisting / laju cor`
+          : "Takt zona ditentukan set bekisting / laju cor",
     };
   }
 
@@ -246,9 +274,9 @@ window.VSM_MAP = (() => {
 
   function renderSvg(model) {
     const n = model.steps.length;
-    const boxW = 118;
+    const boxW = model.steps.length >= 6 ? 100 : 118;
     const boxH = 92;
-    const gap = 78;
+    const gap = model.steps.length >= 6 ? 64 : 78;
     const startX = 130;
     const boxY = 118;
     const width = startX + n * boxW + (n - 1) * gap + 130;

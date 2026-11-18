@@ -1,68 +1,80 @@
 /**
- * Parameter skenario & tabel respons — semua angka ilustrasi.
- * Precast merujuk Halpin & Riggs Ch.14.3 (Tabel 14.4–14.8).
+ * Parameter skenario & tabel respons.
+ * In-situ current state: data lapangan zona contoh (CT/tunggu/resource/biaya).
+ * Precast: Halpin & Riggs Ch.14.3 (Tabel 14.4–14.8) — masih acuan literatur.
  */
 window.VSM_DATA = (() => {
-  const LABEL = "contoh / ilustrasi";
+  const LABEL = "data lapangan / literatur";
+  const HARGA_SET_BEKISTING = 15_000_000;
+
+  /** CT lapangan: setel & bekisting terpisah; setelBekisting = jumlah keduanya */
+  const ctLapangan = {
+    rakit: 3.0,
+    setel: 0.7,
+    bekisting: 3.5,
+    inspeksi: 0.4,
+    cor: 1.0,
+    bongkar: 1.5,
+  };
+  ctLapangan.setelBekisting = ctLapangan.setel + ctLapangan.bekisting;
+
+  const waitLapangan = { inspeksi: 8, beton: 6, crane: 2 };
+  const resLapangan = {
+    bekisting: 4,
+    crane: 1,
+    kruBesi: 4,
+    kruBekisting: 3,
+    pompa: 1,
+  };
 
   const inSitu = {
     id: "insitu",
     nama: "Kolom Beton In-Situ",
     deskripsi:
-      "Operasi pengecoran kolom bertulang pada zona/grid seragam. Produk diam; kru, bekisting, crane, dan pompa yang berpindah.",
+      "Operasi pengecoran kolom bertulang pada zona/grid seragam. Produk diam; kru, bekisting, crane, dan pompa yang berpindah. Parameter current state dari data lapangan zona contoh.",
     unit: "kolom",
     zona: 4,
     jamKerjaPerHari: 8,
+    hargaSetBekisting: HARGA_SET_BEKISTING,
+    outputAktualLapangan: 0.8,
     current: {
       id: "CS",
       nama: "Current State",
       deskripsi:
-        "Empat set bekisting, inspeksi ad-hoc, cor per kolom, fabrikasi sangkar dorong (push).",
+        "Data lapangan: 4 set bekisting, 4 kru besi, 3 kru bekisting; inspeksi ad-hoc; cor per kolom. Output aktual zona ≈ 0,8 kolom/hari.",
+      sumberData: "lapangan",
       investasi: 0,
-      resources: {
-        bekisting: 4,
-        crane: 1,
-        kruBekisting: 1,
-        kruBesi: 1,
-        pompa: 1,
-      },
-      cycleTimeJam: {
-        rakit: 3,
-        setelBekisting: 4,
-        inspeksi: 0.5,
-        cor: 1,
-        bongkar: 2,
-      },
-      waitingJam: {
-        inspeksi: 8,
-        beton: 12,
-        crane: 1.5,
-      },
-      biayaOperasiHarian: 4_500_000,
+      resources: { ...resLapangan },
+      cycleTimeJam: { ...ctLapangan },
+      waitingJam: { ...waitLapangan },
+      biayaOperasiHarian: 3_000_000,
       biayaTetapProyek: 0,
+      outputAktual: 0.8,
     },
     scenarios: [
       {
         id: "A",
         nama: "Tambah 1 Set Bekisting",
-        deskripsi: "Resources.bekisting = 5. Throughput naik; investasi relatif rendah.",
-        investasi: 18_000_000,
-        resources: { bekisting: 5, crane: 1, kruBekisting: 1, kruBesi: 1, pompa: 1 },
-        cycleTimeJam: { rakit: 3, setelBekisting: 4, inspeksi: 0.5, cor: 1, bongkar: 2 },
-        waitingJam: { inspeksi: 8, beton: 12, crane: 1.2 },
-        biayaOperasiHarian: 4_700_000,
-        biayaTetapProyek: 18_000_000,
+        deskripsi: `Bekisting 5 (investasi 1 set @ ${HARGA_SET_BEKISTING.toLocaleString("id-ID")}). CT & tunggu sama baseline lapangan.`,
+        investasi: HARGA_SET_BEKISTING,
+        sumberData: "lapangan+skenario",
+        resources: { ...resLapangan, bekisting: 5 },
+        cycleTimeJam: { ...ctLapangan },
+        waitingJam: { inspeksi: 8, beton: 6, crane: 1.6 },
+        biayaOperasiHarian: 3_150_000,
+        biayaTetapProyek: HARGA_SET_BEKISTING,
       },
       {
         id: "B",
         nama: "Inspeksi Terjadwal + Cor Berkelompok",
         deskripsi:
-          "Waiting inspeksi & beton berkurang ~70%. Lead time turun signifikan tanpa investasi alat.",
+          "Tunggu inspeksi & beton turun ~70% dari baseline lapangan (8→2,4 jam; 6→1,8 jam). Tanpa investasi alat.",
         investasi: 0,
-        resources: { bekisting: 4, crane: 1, kruBekisting: 1, kruBesi: 1, pompa: 1 },
-        cycleTimeJam: { rakit: 3, setelBekisting: 4, inspeksi: 0.5, cor: 1, bongkar: 2 },
-        waitingJam: { inspeksi: 2.4, beton: 3.6, crane: 1.0 },
-        biayaOperasiHarian: 4_400_000,
+        sumberData: "lapangan+skenario",
+        resources: { ...resLapangan },
+        cycleTimeJam: { ...ctLapangan },
+        waitingJam: { inspeksi: 2.4, beton: 1.8, crane: 1.5 },
+        biayaOperasiHarian: 2_900_000,
         biayaTetapProyek: 0,
         corBerkelompok: true,
       },
@@ -70,13 +82,14 @@ window.VSM_DATA = (() => {
         id: "C",
         nama: "Kombinasi A + Pull Fabrikasi",
         deskripsi:
-          "Bekisting 5 + WIP sangkar maks 1 zona. Paling mendekati future state ideal.",
-        investasi: 18_000_000,
-        resources: { bekisting: 5, crane: 1, kruBekisting: 1, kruBesi: 1, pompa: 1 },
-        cycleTimeJam: { rakit: 3, setelBekisting: 3.5, inspeksi: 0.5, cor: 1, bongkar: 2 },
-        waitingJam: { inspeksi: 2.0, beton: 3.0, crane: 0.8 },
-        biayaOperasiHarian: 4_600_000,
-        biayaTetapProyek: 18_000_000,
+          "Bekisting 5 + tunggu turun + WIP sangkar maks 1 zona. Future state gabungan.",
+        investasi: HARGA_SET_BEKISTING,
+        sumberData: "lapangan+skenario",
+        resources: { ...resLapangan, bekisting: 5 },
+        cycleTimeJam: { ...ctLapangan, setel: 0.6, bekisting: 3.2, setelBekisting: 3.8 },
+        waitingJam: { inspeksi: 2.0, beton: 1.5, crane: 1.2 },
+        biayaOperasiHarian: 3_050_000,
+        biayaTetapProyek: HARGA_SET_BEKISTING,
         pullFabrikasi: true,
         wipSangkarMax: 4,
         corBerkelompok: true,
@@ -85,12 +98,13 @@ window.VSM_DATA = (() => {
         id: "D",
         nama: "Truck Mixer + Pompa",
         deskripsi:
-          "Cor lebih stabil, zona dapat diperbesar. Bergantung ketersediaan alat.",
+          "Cor lebih stabil; tunggu beton turun vs baseline. Investasi operasional kecil.",
         investasi: 3_000_000,
-        resources: { bekisting: 4, crane: 1, kruBekisting: 1, kruBesi: 1, pompa: 1 },
-        cycleTimeJam: { rakit: 3, setelBekisting: 4, inspeksi: 0.5, cor: 0.7, bongkar: 2 },
-        waitingJam: { inspeksi: 6, beton: 4, crane: 1.2 },
-        biayaOperasiHarian: 5_200_000,
+        sumberData: "lapangan+skenario",
+        resources: { ...resLapangan },
+        cycleTimeJam: { ...ctLapangan, cor: 0.8, setelBekisting: ctLapangan.setelBekisting },
+        waitingJam: { inspeksi: 6, beton: 2.5, crane: 1.8 },
+        biayaOperasiHarian: 3_400_000,
         biayaTetapProyek: 3_000_000,
         corBerkelompok: true,
       },
@@ -247,9 +261,31 @@ window.VSM_DATA = (() => {
     },
   };
 
+  /** Normalisasi CT: dukung setel+bekisting terpisah atau gabungan */
+  function normalizeCycleTime(ct) {
+    const c = { ...ct };
+    const setel = c.setel != null ? c.setel : 0;
+    const bekisting = c.bekisting != null ? c.bekisting : 0;
+    if (c.setelBekisting == null) c.setelBekisting = setel + bekisting;
+    if (c.setel == null && c.bekisting == null && c.setelBekisting != null) {
+      // legacy: satu angka gabungan
+      c.setel = c.setelBekisting * 0.2;
+      c.bekisting = c.setelBekisting * 0.8;
+    }
+    return c;
+  }
+
+  function processTimeJam(ct) {
+    const c = normalizeCycleTime(ct);
+    return c.rakit + c.setel + c.bekisting + c.inspeksi + c.cor + c.bongkar;
+  }
+
   return {
     LABEL,
+    HARGA_SET_BEKISTING,
     cases: { insitu: inSitu, precast },
+    normalizeCycleTime,
+    processTimeJam,
     formatRp(n) {
       return new Intl.NumberFormat("id-ID", {
         style: "currency",

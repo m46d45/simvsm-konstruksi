@@ -1,4 +1,4 @@
-# Simulasi VSM — Operasi Konstruksi Berulang
+# SimVSM Konstruksi
 
 Aplikasi web **static (client-side only)** untuk bahan ajar Value Stream Mapping dan simulasi siklus sumber daya pada:
 

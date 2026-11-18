@@ -1,5 +1,5 @@
 /**
- * Navigasi & UI — Simulasi VSM (Bahasa Indonesia)
+ * Navigasi & UI — SimVSM Konstruksi (Bahasa Indonesia)
  */
 (() => {
   const state = {

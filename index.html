@@ -320,11 +320,18 @@
           <div class="panel">
             <h3>Grafik perbandingan (satu satuan per grafik)</h3>
             <p class="muted" style="margin-top:-0.35rem;margin-bottom:0.85rem">
-              Tiap grafik: <strong>Current State + semua skenario yang sudah dijalankan</strong> berdampingan.
-              Angka di atas bar; <span style="color:#0f6b5c;font-weight:700">maks</span> (teal) dan
-              <span style="color:#c47a12;font-weight:700">min</span> (amber) ditandai warnanya.
-              Pakai “Jalankan Semua Skenario” untuk membandingkan semua alternatif.
+              Tiap grafik: Current State + semua future yang sudah dijalankan.
+              <span style="color:#3d5a73;font-weight:700">Current State</span> (steel) ·
+              <span style="color:#0f6b5c;font-weight:700">Future State</span> (teal) ·
+              <strong>min</strong> = arsir · <strong>maks</strong> = outline amber.
+              Angka di atas bar. Pakai “Jalankan Semua Skenario” untuk banding penuh.
             </p>
+            <ul class="compare-swatch" aria-hidden="true">
+              <li><span class="sw sw-cs"></span> Current State</li>
+              <li><span class="sw sw-fs"></span> Future State</li>
+              <li><span class="sw sw-min"></span> Nilai min (arsir)</li>
+              <li><span class="sw sw-max"></span> Nilai maks (outline)</li>
+            </ul>
             <div class="charts compare-charts">
               <div class="chart-card">
                 <h4 id="compare-prod-title">Produktivitas</h4>

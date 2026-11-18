@@ -191,9 +191,37 @@ window.VSM_CHARTS = (() => {
     }
   }
 
-  const COLOR_MAX = "#0f6b5c"; // teal — nilai maksimum
-  const COLOR_MIN = "#c47a12"; // amber — nilai minimum
-  const COLOR_MID = "#9aa7b0"; // netral
+  // Current = satu warna; Future = warna lain; min = arsir; maks = outline tegas
+  const COLOR_CS = "#3d5a73"; // steel — current state
+  const COLOR_FS = "#0f6b5c"; // teal — future state
+  const OUTLINE_MAX = "#c47a12"; // amber outline — nilai maksimum
+  const OUTLINE_MIN = "#5c2e0a"; // gelap untuk kontras arsir min
+
+  const patternCache = new Map();
+
+  function hatchPattern(baseColor, stripeColor) {
+    const key = `${baseColor}|${stripeColor}`;
+    if (patternCache.has(key)) return patternCache.get(key);
+    const c = document.createElement("canvas");
+    c.width = 8;
+    c.height = 8;
+    const g = c.getContext("2d");
+    g.fillStyle = baseColor;
+    g.fillRect(0, 0, 8, 8);
+    g.strokeStyle = stripeColor;
+    g.lineWidth = 1.5;
+    g.beginPath();
+    g.moveTo(0, 8);
+    g.lineTo(8, 0);
+    g.moveTo(-2, 2);
+    g.lineTo(2, -2);
+    g.moveTo(6, 10);
+    g.lineTo(10, 6);
+    g.stroke();
+    const pat = g.createPattern(c, "repeat");
+    patternCache.set(key, pat);
+    return pat;
+  }
 
   function formatBarLabel(v, kind) {
     if (v == null || Number.isNaN(v)) return "—";
@@ -216,20 +244,44 @@ window.VSM_CHARTS = (() => {
     });
   }
 
-  /** Warna per bar: min amber, max teal; jika semua sama → teal */
-  function minMaxColors(data) {
-    if (!data.length) return [];
+  /**
+   * Fill & border per bar:
+   * - CS solid steel, FS solid teal
+   * - nilai min → arsir diagonal
+   * - nilai maks → outline amber tebal
+   */
+  function styleBars(data, isCurrentFlags) {
     const min = Math.min(...data);
     const max = Math.max(...data);
-    if (min === max) return data.map(() => COLOR_MAX);
-    return data.map((v) => {
-      if (v === max) return COLOR_MAX;
-      if (v === min) return COLOR_MIN;
-      return COLOR_MID;
+    const tie = min === max || data.length < 2;
+    const bg = [];
+    const border = [];
+    const width = [];
+
+    data.forEach((v, i) => {
+      const base = isCurrentFlags[i] ? COLOR_CS : COLOR_FS;
+      const isMin = !tie && v === min;
+      const isMax = !tie && v === max;
+
+      if (isMin) {
+        bg.push(hatchPattern(base, "rgba(255,255,255,0.85)"));
+        border.push(OUTLINE_MIN);
+        width.push(2);
+      } else if (isMax) {
+        bg.push(base);
+        border.push(OUTLINE_MAX);
+        width.push(3);
+      } else {
+        bg.push(base);
+        border.push(base);
+        width.push(0);
+      }
     });
+
+    return { bg, border, width, min, max, tie };
   }
 
-  /** Plugin: angka di atas setiap bar + tanda Min/Maks */
+  /** Plugin: angka di atas bar + tag min/maks */
   const valueLabelPlugin = {
     id: "vsmValueLabels",
     afterDatasetsDraw(chart) {
@@ -240,16 +292,22 @@ window.VSM_CHARTS = (() => {
       const data = chart.data.datasets[0].data;
       const min = Math.min(...data);
       const max = Math.max(...data);
-      const tie = min === max;
+      const tie = min === max || data.length < 2;
 
       meta.data.forEach((bar, i) => {
         const v = data[i];
         if (v == null) return;
         const text = formatBarLabel(v, kind);
         let tag = "";
-        if (!tie && data.length > 1) {
-          if (v === max) tag = " maks";
-          else if (v === min) tag = " min";
+        let tagColor = "#1c2421";
+        if (!tie) {
+          if (v === max) {
+            tag = "maks";
+            tagColor = OUTLINE_MAX;
+          } else if (v === min) {
+            tag = "min";
+            tagColor = OUTLINE_MIN;
+          }
         }
         const x = bar.x;
         const y = bar.y - 6;
@@ -261,8 +319,8 @@ window.VSM_CHARTS = (() => {
         ctx.fillText(text, x, y);
         if (tag) {
           ctx.font = "700 9px 'Source Sans 3', sans-serif";
-          ctx.fillStyle = v === max ? COLOR_MAX : COLOR_MIN;
-          ctx.fillText(tag.trim(), x, y - 12);
+          ctx.fillStyle = tagColor;
+          ctx.fillText(tag, x, y - 12);
         }
         ctx.restore();
       });
@@ -281,7 +339,9 @@ window.VSM_CHARTS = (() => {
           callbacks: {
             label(ctx) {
               const v = ctx.parsed.y;
-              return `${ctx.dataset.label}: ${formatBarLabel(v, kind)}`;
+              const flags = ctx.chart.options.plugins?.vsmValueLabels?.flags || [];
+              const role = flags[ctx.dataIndex] ? "Current State" : "Future State";
+              return `${role}: ${formatBarLabel(v, kind)}`;
             },
           },
         },
@@ -328,11 +388,14 @@ window.VSM_CHARTS = (() => {
     };
   }
 
-  function makeCompareBar(key, canvasId, labels, data, yTitle, yMax, kind) {
+  function makeCompareBar(key, canvasId, labels, data, yTitle, yMax, kind, isCurrentFlags) {
     destroy(key);
     const canvas = document.getElementById(canvasId);
     if (!canvas) return;
-    const colors = minMaxColors(data);
+    const { bg, border, width } = styleBars(data, isCurrentFlags);
+    const opts = compareBarOptions(yTitle, yMax, kind);
+    opts.plugins.vsmValueLabels.flags = isCurrentFlags;
+
     registry.set(
       key,
       new Chart(canvas, {
@@ -343,30 +406,32 @@ window.VSM_CHARTS = (() => {
             {
               label: yTitle,
               data,
-              backgroundColor: colors,
-              borderColor: colors.map((c) =>
-                c === COLOR_MID ? "#7a8790" : c
-              ),
-              borderWidth: colors.map((c) => (c === COLOR_MID ? 0 : 1.5)),
+              backgroundColor: bg,
+              borderColor: border,
+              borderWidth: width,
               borderRadius: 4,
               maxBarThickness: 48,
             },
           ],
         },
-        options: compareBarOptions(yTitle, yMax, kind),
+        options: opts,
         plugins: [valueLabelPlugin],
       })
     );
   }
 
-  /** Empat grafik terpisah — satu indikator, satu satuan; min/maks ditandai */
+  /** Empat grafik: CS vs Future (warna), min arsir, maks outline */
   function renderComparisonChart(results) {
     ["compare-prod", "compare-lead", "compare-util", "compare-price"].forEach(
       destroy
     );
+    patternCache.clear();
     if (!results.length) return;
 
     const labels = results.map((r) => r.scenarioNama);
+    const isCurrentFlags = results.map(
+      (r) => r.scenarioId === "CS" || r.scenarioId === "current"
+    );
     const isPrecast = results[0]?.caseId === "precast";
     const prod = results.map((r) =>
       isPrecast ? r.metrics.produktivitasPerJam : r.metrics.produktivitas
@@ -394,7 +459,8 @@ window.VSM_CHARTS = (() => {
       prod,
       isPrecast ? "elemen/jam" : "kolom/hari",
       padMax(prod, 1),
-      "prod"
+      "prod",
+      isCurrentFlags
     );
     makeCompareBar(
       "compare-lead",
@@ -403,7 +469,8 @@ window.VSM_CHARTS = (() => {
       lead,
       "jam",
       padMax(lead, 1),
-      "lead"
+      "lead",
+      isCurrentFlags
     );
     makeCompareBar(
       "compare-util",
@@ -412,7 +479,8 @@ window.VSM_CHARTS = (() => {
       util,
       "%",
       112,
-      "util"
+      "util",
+      isCurrentFlags
     );
     makeCompareBar(
       "compare-price",
@@ -421,7 +489,8 @@ window.VSM_CHARTS = (() => {
       unitPrice,
       "Rp / unit",
       padMax(unitPrice, 1),
-      "price"
+      "price",
+      isCurrentFlags
     );
   }
 

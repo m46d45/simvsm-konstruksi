@@ -81,15 +81,31 @@ window.VSM_CHARTS = (() => {
     return out;
   }
 
+  function lineDs(label, data, color, opts = {}) {
+    return {
+      label,
+      data,
+      borderColor: color,
+      backgroundColor: opts.fill || "transparent",
+      fill: Boolean(opts.fill),
+      tension: 0.25,
+      pointRadius: 0,
+      borderWidth: opts.width || 2,
+      borderDash: opts.dash || [],
+    };
+  }
+
   function renderRunCharts(prefix, result) {
     const s = result.series;
     const times = downsample(s.time);
     const pick = (arr) => {
+      if (!arr || !arr.length) return times.map(() => 0);
       const idx = times.map((t) => s.time.indexOf(t));
       return idx.map((i) => arr[i]);
     };
+    const isPrecast = result.caseId === "precast";
 
-    // Throughput
+    // —— Sistem: throughput ——
     destroy(`${prefix}-throughput`);
     const ctxT = document.getElementById(`${prefix}-chart-throughput`);
     if (ctxT) {
@@ -100,16 +116,9 @@ window.VSM_CHARTS = (() => {
           data: {
             labels: times,
             datasets: [
-              {
-                label: "Throughput kumulatif",
-                data: pick(s.throughput),
-                borderColor: palette.teal,
-                backgroundColor: "rgba(15,107,92,0.12)",
-                fill: true,
-                tension: 0.25,
-                pointRadius: 0,
-                borderWidth: 2,
-              },
+              lineDs("Throughput kumulatif (sistem)", pick(s.throughput), palette.teal, {
+                fill: "rgba(15,107,92,0.12)",
+              }),
             ],
           },
           options: baseOptions("Unit selesai"),
@@ -117,65 +126,66 @@ window.VSM_CHARTS = (() => {
       );
     }
 
-    // WIP
+    // —— Sistem + stasiun: WIP ——
     destroy(`${prefix}-wip`);
     const ctxW = document.getElementById(`${prefix}-chart-wip`);
     if (ctxW) {
+      const wipSets = [
+        lineDs("WIP total (sistem)", pick(s.wip), palette.amber, {
+          fill: "rgba(196,122,18,0.10)",
+          width: 2.5,
+        }),
+      ];
+      if (isPrecast) {
+        wipSets.push(
+          lineDs("Pour / set", pick(s.wipPour), "#3d5a73"),
+          lineDs("Pull form", pick(s.wipPull), "#0f6b5c", { dash: [4, 3] }),
+          lineDs("Curing", pick(s.wipCure), "#8b4513", { dash: [2, 2] }),
+          lineDs("Clean / return", pick(s.wipClean), "#5c6b73", { dash: [6, 3] })
+        );
+      } else {
+        wipSets.push(
+          lineDs("Rakit", pick(s.wipRakit), "#3d5a73"),
+          lineDs("Setel", pick(s.wipSetel), "#5c6b73", { dash: [3, 2] }),
+          lineDs("Bekisting", pick(s.wipBekisting), "#0f6b5c"),
+          lineDs("Inspeksi", pick(s.wipInspeksi), "#c47a12", { dash: [4, 3] }),
+          lineDs("Cor", pick(s.wipCor), "#8b4513", { dash: [2, 2] }),
+          lineDs("Bongkar", pick(s.wipBongkar), "#6b4f3a", { dash: [6, 3] })
+        );
+      }
       registry.set(
         `${prefix}-wip`,
         new Chart(ctxW, {
           type: "line",
-          data: {
-            labels: times,
-            datasets: [
-              {
-                label: "WIP",
-                data: pick(s.wip),
-                borderColor: palette.amber,
-                backgroundColor: "rgba(196,122,18,0.12)",
-                fill: true,
-                tension: 0.3,
-                pointRadius: 0,
-                borderWidth: 2,
-              },
-            ],
-          },
+          data: { labels: times, datasets: wipSets },
           options: baseOptions("WIP (unit)"),
         })
       );
     }
 
-    // Utilisasi
+    // —— Resource: utilisasi semua ——
     destroy(`${prefix}-util`);
     const ctxU = document.getElementById(`${prefix}-chart-util`);
     if (ctxU) {
-      const isPrecast = result.caseId === "precast";
+      const utilSets = isPrecast
+        ? [
+            lineDs("Form", pick(s.utilBekisting), palette.steel),
+            lineDs("Kru", pick(s.utilKru), palette.teal),
+            lineDs("Crane", pick(s.utilCrane), palette.clay, { dash: [4, 3] }),
+          ]
+        : [
+            lineDs("Bekisting", pick(s.utilBekisting), palette.steel),
+            lineDs("Crane", pick(s.utilCrane), palette.clay, { dash: [4, 3] }),
+            lineDs("Kru besi", pick(s.utilKruBesi), palette.teal),
+            lineDs("Kru bekisting", pick(s.utilKruBekisting), palette.amber, {
+              dash: [2, 2],
+            }),
+          ];
       registry.set(
         `${prefix}-util`,
         new Chart(ctxU, {
           type: "line",
-          data: {
-            labels: times,
-            datasets: [
-              {
-                label: isPrecast ? "Utilisasi form (%)" : "Utilisasi bekisting (%)",
-                data: pick(s.utilBekisting),
-                borderColor: palette.steel,
-                tension: 0.25,
-                pointRadius: 0,
-                borderWidth: 2,
-              },
-              {
-                label: "Utilisasi crane (%)",
-                data: pick(s.utilCrane),
-                borderColor: palette.clay,
-                tension: 0.25,
-                pointRadius: 0,
-                borderWidth: 2,
-                borderDash: [4, 3],
-              },
-            ],
-          },
+          data: { labels: times, datasets: utilSets },
           options: {
             ...baseOptions("Utilisasi (%)"),
             scales: {

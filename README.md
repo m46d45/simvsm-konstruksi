@@ -25,9 +25,15 @@ Buka `http://127.0.0.1:8765` di browser.
 
 1. Pilih kasus di beranda (In-Situ atau Precast).
 2. Lihat **peta VSM standar** (process box, segitiga WIP, timeline VA/NVA, aliran info/material, return resource).
-3. Jalankan **Current State** → indikator, grafik, bottleneck & waste (peta diperbarui dengan lead time hasil simulasi).
+3. Jalankan **Current State** → lihat **indikator sistem** (throughput, WIP total, lead time, util bottleneck) dan **indikator resource** (utilisasi semua resource + WIP per stasiun), grafik, bottleneck & waste.
 4. Pilih skenario **Future State** → jalankan (peta future state ikut ditampilkan).
-5. Buka **Perbandingan** → tabel + grafik grouped bar.
+5. Buka **Perbandingan** → tabel + empat grafik bar (produktivitas, lead time, utilisasi, unit price).
+
+### Sistem vs resource
+
+- **Sistem:** throughput aliran, WIP total, lead time, utilisasi bottleneck.
+- **Resource (in-situ):** utilisasi bekisting, crane, kru besi, kru bekisting; WIP rakit → setel → bekisting → inspeksi → cor → bongkar.
+- **Resource (precast):** utilisasi form, kru, crane (Halpin); WIP pour/set, pull, curing, clean/return.
 
 ## Struktur
 

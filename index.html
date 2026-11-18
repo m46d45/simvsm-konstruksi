@@ -154,24 +154,35 @@
 
         <div id="current-results" class="hidden">
           <div class="panel">
-            <h3>Ringkasan indikator</h3>
+            <h3>Indikator sistem</h3>
+            <p class="muted panel-note">
+              Throughput, WIP total, lead time, dan utilisasi bottleneck — kesehatan aliran secara keseluruhan.
+            </p>
             <div class="metrics" id="current-metrics"></div>
           </div>
 
           <div class="panel">
+            <h3>Indikator resource</h3>
+            <p class="muted panel-note">
+              Utilisasi tiap resource dan WIP rata-rata per stasiun. Utilisasi 100% sering berarti bottleneck, bukan “bagus”.
+            </p>
+            <div class="metrics metrics-resource" id="current-metrics-resource"></div>
+          </div>
+
+          <div class="panel">
             <h3>Grafik selama simulasi</h3>
-            <div class="charts">
+            <div class="charts charts-run">
               <div class="chart-card">
-                <h4>Throughput kumulatif</h4>
+                <h4>Throughput (sistem)</h4>
                 <div class="chart-wrap"><canvas id="cs-chart-throughput"></canvas></div>
               </div>
-              <div class="chart-card">
-                <h4>WIP vs waktu</h4>
-                <div class="chart-wrap"><canvas id="cs-chart-wip"></canvas></div>
+              <div class="chart-card chart-wide">
+                <h4>WIP sistem &amp; per stasiun</h4>
+                <div class="chart-wrap chart-tall"><canvas id="cs-chart-wip"></canvas></div>
               </div>
-              <div class="chart-card">
-                <h4>Utilisasi sumber daya</h4>
-                <div class="chart-wrap"><canvas id="cs-chart-util"></canvas></div>
+              <div class="chart-card chart-wide">
+                <h4>Utilisasi semua resource</h4>
+                <div class="chart-wrap chart-tall"><canvas id="cs-chart-util"></canvas></div>
               </div>
             </div>
           </div>
@@ -233,7 +244,10 @@
               <h3 id="future-result-title">Hasil skenario</h3>
               <span class="status-pill done">Selesai</span>
             </div>
+            <h4 class="subhead">Indikator sistem</h4>
             <div class="metrics" id="future-metrics"></div>
+            <h4 class="subhead" style="margin-top:1rem">Indikator resource</h4>
+            <div class="metrics metrics-resource" id="future-metrics-resource"></div>
           </div>
 
           <div class="panel">
@@ -249,18 +263,18 @@
 
           <div class="panel">
             <h3>Grafik skenario</h3>
-            <div class="charts">
+            <div class="charts charts-run">
               <div class="chart-card">
-                <h4>Throughput kumulatif</h4>
+                <h4>Throughput (sistem)</h4>
                 <div class="chart-wrap"><canvas id="fs-chart-throughput"></canvas></div>
               </div>
-              <div class="chart-card">
-                <h4>WIP vs waktu</h4>
-                <div class="chart-wrap"><canvas id="fs-chart-wip"></canvas></div>
+              <div class="chart-card chart-wide">
+                <h4>WIP sistem &amp; per stasiun</h4>
+                <div class="chart-wrap chart-tall"><canvas id="fs-chart-wip"></canvas></div>
               </div>
-              <div class="chart-card">
-                <h4>Utilisasi sumber daya</h4>
-                <div class="chart-wrap"><canvas id="fs-chart-util"></canvas></div>
+              <div class="chart-card chart-wide">
+                <h4>Utilisasi semua resource</h4>
+                <div class="chart-wrap chart-tall"><canvas id="fs-chart-util"></canvas></div>
               </div>
             </div>
           </div>

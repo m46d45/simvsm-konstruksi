@@ -93,7 +93,21 @@
     return state.caseId === "insitu" ? "In-Situ" : "Precast";
   }
 
-  function metricCards(result) {
+  function cardsHtml(items) {
+    return items
+      .map(
+        (it) => `
+      <div class="metric${it.tone ? ` tone-${it.tone}` : ""}">
+        <span class="label">${it.label}</span>
+        <div class="value">${it.value}</div>
+        <span class="unit">${it.unit}</span>
+      </div>`
+      )
+      .join("");
+  }
+
+  /** Indikator level sistem (aliran) */
+  function metricCardsSystem(result) {
     const m = result.metrics;
     const f = window.VSM_DATA.formatNum;
     const rp = window.VSM_DATA.formatRp;
@@ -101,7 +115,7 @@
 
     const items = [
       {
-        label: isPrecast ? "Produktivitas" : "Produktivitas (simulasi)",
+        label: isPrecast ? "Throughput" : "Throughput (simulasi)",
         value: isPrecast ? f(m.produktivitasPerJam, 2) : f(m.produktivitas, 2),
         unit: isPrecast ? "elemen/jam" : "kolom/hari",
       },
@@ -111,14 +125,25 @@
         unit: "jam",
       },
       {
-        label: isPrecast ? "Utilisasi form" : "Utilisasi bekisting",
+        label: "WIP total rata-rata",
+        value: f(m.wipRata, 2),
+        unit: "unit",
+      },
+      {
+        label: "Utilisasi bottleneck",
         value: f(m.utilisasi.utama, 1),
+        unit: "% · resource paling jenuh",
+        tone: "warn",
+      },
+      {
+        label: "Rasio VA",
+        value: f(m.vaRatio * 100, 1),
         unit: "%",
       },
       {
-        label: "WIP rata-rata",
-        value: f(m.wipRata, 2),
-        unit: "unit",
+        label: "Unit price estimasi",
+        value: rp(m.unitPrice),
+        unit: "/unit",
       },
       {
         label: "Biaya operasi (horizon)",
@@ -130,30 +155,9 @@
         value: rp(m.investasi),
         unit: "",
       },
-      {
-        label: "Unit price estimasi",
-        value: rp(m.unitPrice),
-        unit: "/unit",
-      },
-      {
-        label: "Rasio VA",
-        value: f(m.vaRatio * 100, 1),
-        unit: "%",
-      },
     ];
 
-    if (isPrecast) {
-      items.push({
-        label: "Utilisasi kru",
-        value: f(m.utilisasi.kru, 1),
-        unit: "%",
-      });
-      items.push({
-        label: "Utilisasi crane",
-        value: f(m.utilisasi.crane, 1),
-        unit: "%",
-      });
-    } else {
+    if (!isPrecast) {
       const outLap =
         result.detail?.outputAktual ??
         window.VSM_DATA.cases.insitu.outputAktualLapangan;
@@ -165,33 +169,67 @@
         });
       }
       items.push({
-        label: "Utilisasi crane",
-        value: f(m.utilisasi.crane, 1),
-        unit: "%",
-      });
-      items.push({
         label: "Unit selesai",
         value: String(m.completed),
         unit: `dalam ${f(m.hariSim, 1)} hari sim`,
       });
     }
 
-    return items
-      .map(
-        (it) => `
-      <div class="metric">
-        <span class="label">${it.label}</span>
-        <div class="value">${it.value}</div>
-        <span class="unit">${it.unit}</span>
-      </div>`
-      )
-      .join("");
+    return cardsHtml(items);
+  }
+
+  /** Indikator per resource + WIP stasiun */
+  function metricCardsResource(result) {
+    const m = result.metrics;
+    const f = window.VSM_DATA.formatNum;
+    const u = m.utilisasi || {};
+    const w = m.wipStasiun || {};
+    const isPrecast = result.caseId === "precast";
+    const items = [];
+
+    if (isPrecast) {
+      items.push(
+        { label: "Utilisasi form", value: f(u.form, 1), unit: "%" },
+        { label: "Utilisasi kru", value: f(u.kru, 1), unit: "%" },
+        { label: "Utilisasi crane", value: f(u.crane, 1), unit: "%" },
+        { label: "WIP pour/set", value: f(w.pour, 2), unit: "unit rata" },
+        { label: "WIP pull", value: f(w.pull, 2), unit: "unit rata" },
+        { label: "WIP curing", value: f(w.cure, 2), unit: "unit rata" },
+        { label: "WIP clean/return", value: f(w.clean, 2), unit: "unit rata" }
+      );
+    } else {
+      items.push(
+        { label: "Utilisasi bekisting", value: f(u.bekisting, 1), unit: "%" },
+        { label: "Utilisasi crane", value: f(u.crane, 1), unit: "%" },
+        { label: "Utilisasi kru besi", value: f(u.kruBesi, 1), unit: "%" },
+        {
+          label: "Utilisasi kru bekisting",
+          value: f(u.kruBekisting, 1),
+          unit: "%",
+        },
+        { label: "WIP rakit", value: f(w.rakit, 2), unit: "unit rata" },
+        { label: "WIP setel", value: f(w.setel, 2), unit: "unit rata" },
+        { label: "WIP bekisting", value: f(w.bekisting, 2), unit: "unit rata" },
+        { label: "WIP inspeksi", value: f(w.inspeksi, 2), unit: "unit rata" },
+        { label: "WIP cor", value: f(w.cor, 2), unit: "unit rata" },
+        { label: "WIP bongkar", value: f(w.bongkar, 2), unit: "unit rata" }
+      );
+    }
+
+    return cardsHtml(items);
+  }
+
+  /** @deprecated alias — diganti system + resource */
+  function metricCards(result) {
+    return metricCardsSystem(result);
   }
 
   function showRunResults(prefix, result) {
     const box = $(`#${prefix}-results`);
     box.classList.remove("hidden");
-    $(`#${prefix}-metrics`).innerHTML = metricCards(result);
+    $(`#${prefix}-metrics`).innerHTML = metricCardsSystem(result);
+    const resEl = $(`#${prefix}-metrics-resource`);
+    if (resEl) resEl.innerHTML = metricCardsResource(result);
     $(`#${prefix}-bottleneck`).textContent = result.bottleneck;
     const wasteEl = $(`#${prefix}-waste`);
     wasteEl.innerHTML = result.waste.map((w) => `<li>${w}</li>`).join("");

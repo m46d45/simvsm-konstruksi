@@ -368,7 +368,6 @@
 
     const bestProd = Math.max(...prods);
     const bestLead = Math.min(...leads);
-    const bestUtil = Math.max(...utils);
     const positivePrices = prices.filter((p) => p > 0);
     const bestPrice = positivePrices.length ? Math.min(...positivePrices) : 0;
 
@@ -383,12 +382,7 @@
             : r.metrics.leadTime === Math.max(...leads)
               ? "worst"
               : "";
-        const uCls =
-          r.metrics.utilisasi.utama === bestUtil
-            ? "best"
-            : r.metrics.utilisasi.utama === Math.min(...utils)
-              ? "worst"
-              : "";
+        // Utilisasi tidak di-highlight: 100% sering berarti bottleneck, bukan "terbaik".
         const prCls =
           bestPrice > 0 && r.metrics.unitPrice === bestPrice
             ? "best"
@@ -400,7 +394,7 @@
           <td>${r.scenarioNama}</td>
           <td class="${pCls}">${f(p, 2)}</td>
           <td class="${lCls}">${f(r.metrics.leadTime, 1)}</td>
-          <td class="${uCls}">${f(r.metrics.utilisasi.utama, 1)}</td>
+          <td>${f(r.metrics.utilisasi.utama, 1)}</td>
           <td>${f(r.metrics.wipRata, 2)}</td>
           <td>${rp(r.metrics.biayaOperasi)}</td>
           <td>${rp(r.metrics.investasi)}</td>

@@ -191,19 +191,97 @@ window.VSM_CHARTS = (() => {
     }
   }
 
-  function compareBarOptions(yTitle, yMax) {
+  const COLOR_MAX = "#0f6b5c"; // teal — nilai maksimum
+  const COLOR_MIN = "#c47a12"; // amber — nilai minimum
+  const COLOR_MID = "#9aa7b0"; // netral
+
+  function formatBarLabel(v, kind) {
+    if (v == null || Number.isNaN(v)) return "—";
+    if (kind === "price") {
+      if (Math.abs(v) >= 1_000_000) {
+        return (
+          (v / 1_000_000).toLocaleString("id-ID", {
+            maximumFractionDigits: 2,
+          }) + " jt"
+        );
+      }
+      return Math.round(v).toLocaleString("id-ID");
+    }
+    if (kind === "util") {
+      return Number(v).toLocaleString("id-ID", { maximumFractionDigits: 1 }) + "%";
+    }
+    return Number(v).toLocaleString("id-ID", {
+      minimumFractionDigits: kind === "prod" ? 2 : 1,
+      maximumFractionDigits: kind === "prod" ? 2 : 1,
+    });
+  }
+
+  /** Warna per bar: min amber, max teal; jika semua sama → teal */
+  function minMaxColors(data) {
+    if (!data.length) return [];
+    const min = Math.min(...data);
+    const max = Math.max(...data);
+    if (min === max) return data.map(() => COLOR_MAX);
+    return data.map((v) => {
+      if (v === max) return COLOR_MAX;
+      if (v === min) return COLOR_MIN;
+      return COLOR_MID;
+    });
+  }
+
+  /** Plugin: angka di atas setiap bar + tanda Min/Maks */
+  const valueLabelPlugin = {
+    id: "vsmValueLabels",
+    afterDatasetsDraw(chart) {
+      const meta = chart.getDatasetMeta(0);
+      if (!meta || meta.hidden) return;
+      const { ctx } = chart;
+      const kind = chart.options.plugins?.vsmValueLabels?.kind || "num";
+      const data = chart.data.datasets[0].data;
+      const min = Math.min(...data);
+      const max = Math.max(...data);
+      const tie = min === max;
+
+      meta.data.forEach((bar, i) => {
+        const v = data[i];
+        if (v == null) return;
+        const text = formatBarLabel(v, kind);
+        let tag = "";
+        if (!tie && data.length > 1) {
+          if (v === max) tag = " maks";
+          else if (v === min) tag = " min";
+        }
+        const x = bar.x;
+        const y = bar.y - 6;
+        ctx.save();
+        ctx.textAlign = "center";
+        ctx.textBaseline = "bottom";
+        ctx.font = "600 11px 'Source Sans 3', sans-serif";
+        ctx.fillStyle = "#1c2421";
+        ctx.fillText(text, x, y);
+        if (tag) {
+          ctx.font = "700 9px 'Source Sans 3', sans-serif";
+          ctx.fillStyle = v === max ? COLOR_MAX : COLOR_MIN;
+          ctx.fillText(tag.trim(), x, y - 12);
+        }
+        ctx.restore();
+      });
+    },
+  };
+
+  function compareBarOptions(yTitle, yMax, kind) {
     return {
       responsive: true,
       maintainAspectRatio: false,
+      layout: { padding: { top: 28 } },
       plugins: {
         legend: { display: false },
+        vsmValueLabels: { kind },
         tooltip: {
           callbacks: {
             label(ctx) {
               const v = ctx.parsed.y;
-              return `${ctx.dataset.label}: ${Number(v).toLocaleString("id-ID", {
-                maximumFractionDigits: 2,
-              })}`;
+              return `${ctx.dataset.label}: ${formatBarLabel(v, kind)}`;
             },
           },
         },
@@ -229,6 +307,16 @@ window.VSM_CHARTS = (() => {
           ticks: {
             color: "#5c6b73",
             callback(value) {
+              if (kind === "price") {
+                if (value >= 1_000_000) {
+                  return (
+                    (value / 1_000_000).toLocaleString("id-ID", {
+                      maximumFractionDigits: 1,
+                    }) + " jt"
+                  );
+                }
+                return Number(value).toLocaleString("id-ID");
+              }
               return Number(value).toLocaleString("id-ID", {
                 maximumFractionDigits: 1,
               });
@@ -240,10 +328,11 @@ window.VSM_CHARTS = (() => {
     };
   }
 
-  function makeCompareBar(key, canvasId, labels, data, color, yTitle, yMax) {
+  function makeCompareBar(key, canvasId, labels, data, yTitle, yMax, kind) {
     destroy(key);
     const canvas = document.getElementById(canvasId);
     if (!canvas) return;
+    const colors = minMaxColors(data);
     registry.set(
       key,
       new Chart(canvas, {
@@ -254,18 +343,23 @@ window.VSM_CHARTS = (() => {
             {
               label: yTitle,
               data,
-              backgroundColor: color,
+              backgroundColor: colors,
+              borderColor: colors.map((c) =>
+                c === COLOR_MID ? "#7a8790" : c
+              ),
+              borderWidth: colors.map((c) => (c === COLOR_MID ? 0 : 1.5)),
               borderRadius: 4,
               maxBarThickness: 48,
             },
           ],
         },
-        options: compareBarOptions(yTitle, yMax),
+        options: compareBarOptions(yTitle, yMax, kind),
+        plugins: [valueLabelPlugin],
       })
     );
   }
 
-  /** Empat grafik terpisah — satu indikator, satu satuan */
+  /** Empat grafik terpisah — satu indikator, satu satuan; min/maks ditandai */
   function renderComparisonChart(results) {
     ["compare-prod", "compare-lead", "compare-util", "compare-price"].forEach(
       destroy
@@ -288,9 +382,9 @@ window.VSM_CHARTS = (() => {
         : "Produktivitas (kolom/hari)";
     }
 
-    const padMax = (arr, floor) => {
+    const padMax = (arr, floor, extra = 1.28) => {
       const m = Math.max(...arr, 0);
-      return m <= 0 ? floor : m * 1.15;
+      return m <= 0 ? floor : m * extra;
     };
 
     makeCompareBar(
@@ -298,36 +392,36 @@ window.VSM_CHARTS = (() => {
       "chart-compare-prod",
       labels,
       prod,
-      palette.teal,
       isPrecast ? "elemen/jam" : "kolom/hari",
-      padMax(prod, 1)
+      padMax(prod, 1),
+      "prod"
     );
     makeCompareBar(
       "compare-lead",
       "chart-compare-lead",
       labels,
       lead,
-      palette.amber,
       "jam",
-      padMax(lead, 1)
+      padMax(lead, 1),
+      "lead"
     );
     makeCompareBar(
       "compare-util",
       "chart-compare-util",
       labels,
       util,
-      palette.steel,
       "%",
-      100
+      112,
+      "util"
     );
     makeCompareBar(
       "compare-price",
       "chart-compare-price",
       labels,
       unitPrice,
-      palette.clay,
       "Rp / unit",
-      padMax(unitPrice, 1)
+      padMax(unitPrice, 1),
+      "price"
     );
   }
 

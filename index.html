@@ -315,9 +315,27 @@
           </div>
 
           <div class="panel">
-            <h3>Grafik indikator utama</h3>
-            <div class="chart-card">
-              <div class="chart-wrap tall"><canvas id="chart-compare"></canvas></div>
+            <h3>Grafik perbandingan (satu satuan per grafik)</h3>
+            <p class="muted" style="margin-top:-0.35rem;margin-bottom:0.85rem">
+              Empat indikator dipisah agar skala terbaca — produktivitas, lead time, utilisasi, unit price.
+            </p>
+            <div class="charts compare-charts">
+              <div class="chart-card">
+                <h4 id="compare-prod-title">Produktivitas</h4>
+                <div class="chart-wrap"><canvas id="chart-compare-prod"></canvas></div>
+              </div>
+              <div class="chart-card">
+                <h4>Lead time (jam)</h4>
+                <div class="chart-wrap"><canvas id="chart-compare-lead"></canvas></div>
+              </div>
+              <div class="chart-card">
+                <h4>Utilisasi utama (%)</h4>
+                <div class="chart-wrap"><canvas id="chart-compare-util"></canvas></div>
+              </div>
+              <div class="chart-card">
+                <h4>Unit price (Rp / unit)</h4>
+                <div class="chart-wrap"><canvas id="chart-compare-price"></canvas></div>
+              </div>
             </div>
           </div>
         </div>

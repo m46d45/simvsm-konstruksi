@@ -191,76 +191,143 @@ window.VSM_CHARTS = (() => {
     }
   }
 
-  function renderComparisonChart(results) {
-    destroy("compare");
-    const canvas = document.getElementById("chart-compare");
-    if (!canvas || !results.length) return;
+  function compareBarOptions(yTitle, yMax) {
+    return {
+      responsive: true,
+      maintainAspectRatio: false,
+      plugins: {
+        legend: { display: false },
+        tooltip: {
+          callbacks: {
+            label(ctx) {
+              const v = ctx.parsed.y;
+              return `${ctx.dataset.label}: ${Number(v).toLocaleString("id-ID", {
+                maximumFractionDigits: 2,
+              })}`;
+            },
+          },
+        },
+      },
+      scales: {
+        x: {
+          ticks: {
+            font: { family: "'Source Sans 3', sans-serif", size: 10 },
+            maxRotation: 30,
+            minRotation: 0,
+            color: "#5c6b73",
+          },
+          grid: { display: false },
+        },
+        y: {
+          beginAtZero: true,
+          max: yMax,
+          title: {
+            display: true,
+            text: yTitle,
+            font: { family: "'Source Sans 3', sans-serif", size: 11 },
+          },
+          ticks: {
+            color: "#5c6b73",
+            callback(value) {
+              return Number(value).toLocaleString("id-ID", {
+                maximumFractionDigits: 1,
+              });
+            },
+          },
+          grid: { color: "rgba(60,80,70,0.08)" },
+        },
+      },
+    };
+  }
 
-    const labels = results.map((r) => r.scenarioNama);
-    const prod = results.map((r) =>
-      r.caseId === "precast"
-        ? r.metrics.produktivitasPerJam
-        : r.metrics.produktivitas
-    );
-    const lead = results.map((r) => r.metrics.leadTime);
-    const util = results.map((r) => r.metrics.utilisasi.utama);
-    const unitPrice = results.map((r) => r.metrics.unitPrice / 1_000_000);
-
-    const isPrecast = results[0]?.caseId === "precast";
-
+  function makeCompareBar(key, canvasId, labels, data, color, yTitle, yMax) {
+    destroy(key);
+    const canvas = document.getElementById(canvasId);
+    if (!canvas) return;
     registry.set(
-      "compare",
+      key,
       new Chart(canvas, {
         type: "bar",
         data: {
           labels,
           datasets: [
             {
-              label: isPrecast ? "Produktivitas (elemen/jam)" : "Produktivitas (kolom/hari)",
-              data: prod,
-              backgroundColor: palette.teal,
-            },
-            {
-              label: "Lead time (jam)",
-              data: lead,
-              backgroundColor: palette.amber,
-            },
-            {
-              label: "Utilisasi utama (%)",
-              data: util,
-              backgroundColor: palette.steel,
-            },
-            {
-              label: "Unit price (juta Rp)",
-              data: unitPrice,
-              backgroundColor: palette.clay,
+              label: yTitle,
+              data,
+              backgroundColor: color,
+              borderRadius: 4,
+              maxBarThickness: 48,
             },
           ],
         },
-        options: {
-          responsive: true,
-          maintainAspectRatio: false,
-          plugins: {
-            legend: {
-              position: "bottom",
-              labels: { font: { family: "'Source Sans 3', sans-serif" } },
-            },
-          },
-          scales: {
-            x: {
-              ticks: {
-                font: { family: "'Source Sans 3', sans-serif", size: 11 },
-                maxRotation: 25,
-              },
-              grid: { display: false },
-            },
-            y: {
-              beginAtZero: true,
-              grid: { color: "rgba(60,80,70,0.08)" },
-            },
-          },
-        },
+        options: compareBarOptions(yTitle, yMax),
       })
+    );
+  }
+
+  /** Empat grafik terpisah — satu indikator, satu satuan */
+  function renderComparisonChart(results) {
+    ["compare-prod", "compare-lead", "compare-util", "compare-price"].forEach(
+      destroy
+    );
+    if (!results.length) return;
+
+    const labels = results.map((r) => r.scenarioNama);
+    const isPrecast = results[0]?.caseId === "precast";
+    const prod = results.map((r) =>
+      isPrecast ? r.metrics.produktivitasPerJam : r.metrics.produktivitas
+    );
+    const lead = results.map((r) => r.metrics.leadTime);
+    const util = results.map((r) => r.metrics.utilisasi.utama);
+    const unitPrice = results.map((r) => r.metrics.unitPrice);
+
+    const prodTitle = document.getElementById("compare-prod-title");
+    if (prodTitle) {
+      prodTitle.textContent = isPrecast
+        ? "Produktivitas (elemen/jam)"
+        : "Produktivitas (kolom/hari)";
+    }
+
+    const padMax = (arr, floor) => {
+      const m = Math.max(...arr, 0);
+      return m <= 0 ? floor : m * 1.15;
+    };
+
+    makeCompareBar(
+      "compare-prod",
+      "chart-compare-prod",
+      labels,
+      prod,
+      palette.teal,
+      isPrecast ? "elemen/jam" : "kolom/hari",
+      padMax(prod, 1)
+    );
+    makeCompareBar(
+      "compare-lead",
+      "chart-compare-lead",
+      labels,
+      lead,
+      palette.amber,
+      "jam",
+      padMax(lead, 1)
+    );
+    makeCompareBar(
+      "compare-util",
+      "chart-compare-util",
+      labels,
+      util,
+      palette.steel,
+      "%",
+      100
+    );
+    makeCompareBar(
+      "compare-price",
+      "chart-compare-price",
+      labels,
+      unitPrice,
+      palette.clay,
+      "Rp / unit",
+      padMax(unitPrice, 1)
     );
   }
 

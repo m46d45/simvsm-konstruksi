@@ -9,6 +9,11 @@
       insitu: {},
       precast: {},
     },
+    built: {
+      insitu: {},
+      precast: {},
+    },
+    draft: null,
     selectedScenario: null,
   };
 
@@ -43,7 +48,7 @@
     if (view !== "home" && state.caseId) {
       if (view === "current") renderCurrentSetup();
       if (view === "future") {
-        renderScenarioList();
+        renderWizard();
         renderCompare();
       }
     }
@@ -51,9 +56,29 @@
   }
 
   function openCase(caseId, phase = "current") {
+    const switching = state.caseId !== caseId;
     state.caseId = caseId;
-    state.selectedScenario = caseData().scenarios[0]?.id || null;
+    if (switching || !state.draft) {
+      state.draft = window.VSM_DATA.defaultFutureDraft(caseId);
+    }
+    state.selectedScenario = null;
     setView(phase === "future" ? "future" : "current");
+  }
+
+  function ensureDraft() {
+    if (!state.caseId) return null;
+    if (!state.draft) {
+      state.draft = window.VSM_DATA.defaultFutureDraft(state.caseId);
+    }
+    return state.draft;
+  }
+
+  function resolveScenario(result) {
+    if (!result) return null;
+    return (
+      state.built[result.caseId]?.[result.scenarioId] ||
+      window.VSM_SIM.getScenario(result.caseId, result.scenarioId)
+    );
   }
 
   function renderCurrentSetup() {
@@ -250,21 +275,20 @@
     }
     if (prefix === "future") {
       $("#future-result-title").textContent = `Hasil — ${result.scenarioNama}`;
-      const scenario = window.VSM_SIM.getScenario(
-        result.caseId,
-        result.scenarioId
-      );
-      window.VSM_MAP.mountNarrative(
-        $("#future-operasi-narasi"),
-        result.caseId,
-        scenario
-      );
-      window.VSM_MAP.mount(
-        $("#future-vsm-map"),
-        result.caseId,
-        scenario,
-        result
-      );
+      const scenario = resolveScenario(result);
+      if (scenario) {
+        window.VSM_MAP.mountNarrative(
+          $("#future-operasi-narasi"),
+          result.caseId,
+          scenario
+        );
+        window.VSM_MAP.mount(
+          $("#future-vsm-map"),
+          result.caseId,
+          scenario,
+          result
+        );
+      }
     }
     if (prefix === "current") {
       window.VSM_MAP.mount(
@@ -311,97 +335,198 @@
     showRunResults("current", result);
   }
 
-  function renderScenarioList() {
+  function renderWizard() {
     const c = caseData();
-    if (!c) return;
+    const draft = ensureDraft();
+    if (!c || !draft) return;
+
     const badge = $("#future-case-badge");
     if (badge) badge.textContent = `${caseIdLabel()} · Future State`;
     const title = $("#future-title");
     if (title) title.textContent = `Future State — ${c.nama}`;
 
-    const list = $("#scenario-list");
-    list.innerHTML = "";
-    if (!state.selectedScenario) {
-      state.selectedScenario = c.scenarios[0]?.id;
+    const guide = window.VSM_DATA.FUTURE_GUIDE;
+    const caseGuide = guide[state.caseId];
+    const stepMeta = guide.steps[draft.step - 1];
+
+    const ind = $("#wizard-step-indicator");
+    ind.innerHTML = guide.steps
+      .map((s) => {
+        const cls =
+          s.id === draft.step ? "active" : s.id < draft.step ? "done" : "";
+        return `<li class="${cls}" data-wizard-step="${s.id}">
+          <span class="wiz-num">Fase ${s.id}</span>${s.title.replace(/^\d+\.\s*/, "")}
+        </li>`;
+      })
+      .join("");
+
+    $("#wizard-step-blurb").textContent = stepMeta.blurb;
+
+    const body = $("#wizard-body");
+    if (draft.step === 1) body.innerHTML = renderKapasitasStep(caseGuide, draft);
+    else if (draft.step === 2) body.innerHTML = renderKebijakanStep(caseGuide, draft);
+    else body.innerHTML = renderProsesStep(caseGuide, draft);
+
+    const nextBtn = $("#btn-wizard-next");
+    if (nextBtn) {
+      nextBtn.textContent =
+        draft.step >= 3 ? "Ulang ke fase kapasitas" : "Lanjut fase berikutnya";
     }
-    c.scenarios.forEach((s) => {
-      const label = document.createElement("label");
-      label.className = "scenario-option";
-      const checked = state.selectedScenario === s.id ? "checked" : "";
-      const invest =
-        s.investasi != null
-          ? window.VSM_DATA.formatRp(s.investasi)
-          : "—";
-      label.innerHTML = `
-        <input type="radio" name="scenario" value="${s.id}" ${checked} />
-        <div>
-          <div class="title">${s.id}. ${s.nama}</div>
-          <div class="desc">${s.deskripsi}</div>
-        </div>
-        <div class="invest">${invest}</div>
-      `;
-      label.querySelector("input").addEventListener("change", () => {
-        state.selectedScenario = s.id;
-      });
-      list.appendChild(label);
-    });
 
     const lastId = state.selectedScenario;
-    if (state.runs[state.caseId][lastId]) {
+    if (lastId && state.runs[state.caseId][lastId]) {
       showRunResults("future", state.runs[state.caseId][lastId]);
     } else {
       $("#future-results").classList.add("hidden");
     }
   }
 
-  async function runSelectedScenario() {
-    const id = state.selectedScenario;
-    const scenario = window.VSM_SIM.getScenario(state.caseId, id);
-    if (!scenario) return;
+  function renderKapasitasStep(caseGuide, draft) {
+    const maxEdits = caseGuide.maxResourceEdits;
+    const unlocked = new Set(draft.unlocked || []);
+    const base = caseData().current;
+    const rows = caseGuide.resources
+      .map((meta) => {
+        const baseVal =
+          state.caseId === "insitu"
+            ? base.resources[meta.key]
+            : base[meta.key];
+        const val = draft.resources[meta.key] ?? baseVal;
+        const isOn = unlocked.has(meta.key) || val !== baseVal;
+        if (val !== baseVal && !unlocked.has(meta.key)) {
+          // pastikan resource yang sudah beda tetap bisa diedit
+          unlocked.add(meta.key);
+          draft.unlocked = [...unlocked];
+        }
+        const locked = !unlocked.has(meta.key) && unlocked.size >= maxEdits;
+        return `
+        <div class="wizard-resource${locked ? " locked" : ""}" data-res-key="${meta.key}">
+          <label class="lock">
+            <input type="checkbox" data-unlock="${meta.key}" ${
+              unlocked.has(meta.key) ? "checked" : ""
+            } ${locked && !unlocked.has(meta.key) ? "disabled" : ""} />
+            ${meta.label}
+          </label>
+          <input type="range" data-res="${meta.key}" min="${meta.min}" max="${meta.max}" step="${meta.step}" value="${val}" ${
+            unlocked.has(meta.key) ? "" : "disabled"
+          } />
+          <span class="val" data-res-val="${meta.key}">${val}</span>
+        </div>`;
+      })
+      .join("");
+    return `
+      <p class="wizard-hint">Aktifkan centang pada maksimal <strong>${maxEdits} resource</strong>, lalu geser nilainya. Resource lain terkunci di baseline Current State.</p>
+      <div class="wizard-grid">${rows}</div>`;
+  }
+
+  function renderKebijakanStep(caseGuide, draft) {
+    const checks = caseGuide.policies
+      .map((p) => {
+        const on = !!draft.policies[p.id];
+        return `
+        <label class="wizard-check">
+          <input type="checkbox" data-policy="${p.id}" ${on ? "checked" : ""} />
+          <span>
+            <div class="title">${p.label}</div>
+            <div class="desc">${p.desc}</div>
+          </span>
+        </label>`;
+      })
+      .join("");
+    return `
+      <p class="wizard-hint">Resource dari fase 1 tetap dipakai. Uji kebijakan tanpa menambah alat dulu.</p>
+      <div>${checks}</div>`;
+  }
+
+  function renderProsesStep(caseGuide, draft) {
+    const radios = caseGuide.processPresets
+      .map((p) => {
+        const on = (draft.processPreset || "none") === p.id;
+        return `
+        <label class="wizard-radio">
+          <input type="radio" name="process-preset" data-process="${p.id}" ${
+            on ? "checked" : ""
+          } />
+          <span>
+            <div class="title">${p.label}</div>
+            <div class="desc">${p.desc}</div>
+          </span>
+        </label>`;
+      })
+      .join("");
+    return `
+      <p class="wizard-hint">Preset terbatas — bukan editor bebas — agar kombinasi tetap terkelola.</p>
+      <div>${radios}</div>
+      <div class="wizard-loop-note">
+        Setelah proses membaik, <strong>ulang ke fase kapasitas</strong>: resource yang tadi ditambah sering bisa dikurangi lagi. Itu inti siklus future state.
+      </div>`;
+  }
+
+  /** @deprecated diganti wizard */
+  function renderScenarioList() {
+    renderWizard();
+  }
+
+  async function runWizardPhase() {
+    const draft = ensureDraft();
+    if (!draft) return;
+    if (!state.runs[state.caseId].CS) {
+      const cs = await withLoading("future-loading", () =>
+        window.VSM_SIM.run(state.caseId, caseData().current)
+      );
+      state.runs[state.caseId].CS = cs;
+    }
+
+    draft.seq = (draft.seq || 0) + 1;
+    const id = `F${draft.seq}`;
+    const scenario = window.VSM_DATA.buildFutureScenario(state.caseId, {
+      ...draft,
+      id,
+      resources: { ...draft.resources },
+      policies: { ...draft.policies },
+    });
+    scenario.id = id;
+
     const result = await withLoading("future-loading", () =>
       window.VSM_SIM.run(state.caseId, scenario)
     );
+    state.built[state.caseId][id] = scenario;
     state.runs[state.caseId][id] = result;
+    state.selectedScenario = id;
     showRunResults("future", result);
     renderCompare();
   }
 
-  /** Jalankan semua alternatif agar banding CS + seluruh skenario terisi */
-  async function runAllScenarios() {
-    const c = caseData();
-    if (!c) return;
-    if (!state.runs[state.caseId].CS) {
-      const cs = await withLoading("future-loading", () =>
-        window.VSM_SIM.run(state.caseId, c.current)
-      );
-      state.runs[state.caseId].CS = cs;
+  function wizardNextStep() {
+    const draft = ensureDraft();
+    if (!draft) return;
+    if (draft.step >= 3) {
+      draft.step = 1;
+    } else {
+      draft.step += 1;
     }
-    const results = await withLoading("future-loading", () => {
-      const out = [];
-      c.scenarios.forEach((s) => {
-        const r = window.VSM_SIM.run(state.caseId, s);
-        state.runs[state.caseId][s.id] = r;
-        out.push(r);
-      });
-      return out;
-    });
-    const last = results[results.length - 1];
-    if (last) {
-      state.selectedScenario = last.scenarioId;
-      showRunResults("future", last);
-    }
-    renderScenarioList();
-    renderCompare();
+    renderWizard();
+  }
+
+  function wizardResetDraft() {
+    if (!state.caseId) return;
+    state.draft = window.VSM_DATA.defaultFutureDraft(state.caseId);
+    renderWizard();
   }
 
   function renderCompare() {
     const runs = state.runs[state.caseId];
+    if (!runs) return;
     const ordered = [];
     if (runs.CS) ordered.push(runs.CS);
-    const c = caseData();
-    c.scenarios.forEach((s) => {
-      if (runs[s.id]) ordered.push(runs[s.id]);
-    });
+    Object.keys(runs)
+      .filter((k) => k !== "CS")
+      .sort((a, b) => {
+        const na = parseInt(String(a).replace(/\D/g, ""), 10) || 0;
+        const nb = parseInt(String(b).replace(/\D/g, ""), 10) || 0;
+        return na - nb || String(a).localeCompare(String(b));
+      })
+      .forEach((k) => ordered.push(runs[k]));
 
     if (ordered.length < 1) {
       $("#compare-empty").classList.remove("hidden");
@@ -491,11 +616,13 @@
   function resetRuns() {
     if (!state.caseId) return;
     state.runs[state.caseId] = {};
+    state.built[state.caseId] = {};
+    state.selectedScenario = null;
     $("#future-results").classList.add("hidden");
     $("#current-results").classList.add("hidden");
     if (state.view === "current") renderCurrentSetup();
     if (state.view === "future") {
-      renderScenarioList();
+      renderWizard();
       renderCompare();
     }
   }
@@ -535,6 +662,15 @@
         return;
       }
 
+      const wizStep = e.target.closest("[data-wizard-step]");
+      if (wizStep) {
+        const draft = ensureDraft();
+        if (!draft) return;
+        draft.step = Number(wizStep.dataset.wizardStep);
+        renderWizard();
+        return;
+      }
+
       if (e.target.closest("#btn-run-current")) {
         runCurrent();
         return;
@@ -543,17 +679,85 @@
         setView("future");
         return;
       }
-      if (e.target.closest("#btn-run-scenario")) {
-        runSelectedScenario();
+      if (e.target.closest("#btn-run-wizard")) {
+        runWizardPhase();
         return;
       }
-      if (e.target.closest("#btn-run-all-scenarios")) {
-        runAllScenarios();
+      if (e.target.closest("#btn-wizard-next")) {
+        wizardNextStep();
+        return;
+      }
+      if (e.target.closest("#btn-wizard-reset")) {
+        wizardResetDraft();
         return;
       }
       if (e.target.closest("#btn-reset-runs")) {
         resetRuns();
       }
+    });
+
+    document.body.addEventListener("change", (e) => {
+      const draft = state.draft;
+      if (!draft || !state.caseId) return;
+
+      const unlock = e.target.closest("[data-unlock]");
+      if (unlock) {
+        const key = unlock.dataset.unlock;
+        const guide = window.VSM_DATA.FUTURE_GUIDE[state.caseId];
+        const maxEdits = guide.maxResourceEdits;
+        const set = new Set(draft.unlocked || []);
+        if (unlock.checked) {
+          if (set.size >= maxEdits && !set.has(key)) {
+            unlock.checked = false;
+            return;
+          }
+          set.add(key);
+        } else {
+          set.delete(key);
+          const base = caseData().current;
+          draft.resources[key] =
+            state.caseId === "insitu" ? base.resources[key] : base[key];
+        }
+        draft.unlocked = [...set];
+        renderWizard();
+        return;
+      }
+
+      const res = e.target.closest("[data-res]");
+      if (res) {
+        const key = res.dataset.res;
+        const meta = window.VSM_DATA.FUTURE_GUIDE[state.caseId].resources.find(
+          (r) => r.key === key
+        );
+        const v = window.VSM_DATA.clampResource(
+          meta,
+          res.value,
+          draft.resources[key]
+        );
+        draft.resources[key] = v;
+        const label = document.querySelector(`[data-res-val="${key}"]`);
+        if (label) label.textContent = String(v);
+        if (meta.allowed && Number(res.value) !== v) res.value = String(v);
+        return;
+      }
+
+      const policy = e.target.closest("[data-policy]");
+      if (policy) {
+        draft.policies[policy.dataset.policy] = policy.checked;
+        return;
+      }
+
+      const proc = e.target.closest("[data-process]");
+      if (proc) {
+        draft.processPreset = proc.dataset.process;
+      }
+    });
+
+    document.body.addEventListener("input", (e) => {
+      const res = e.target.closest("[data-res]");
+      if (!res || !state.draft) return;
+      const label = document.querySelector(`[data-res-val="${res.dataset.res}"]`);
+      if (label) label.textContent = res.value;
     });
   }
 

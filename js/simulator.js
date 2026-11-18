@@ -291,17 +291,20 @@ window.VSM_SIM = (() => {
       }
     }
 
-    function tryStartBekisting(now, colId) {
+    function tryStartBekisting(now, colId, merged) {
       if (freeKruBekisting <= 0) {
-        waitKruBekisting.push({ colId });
+        waitKruBekisting.push({ colId, merged: !!merged });
         return;
       }
       freeKruBekisting -= 1;
       busyKruBekisting += 1;
       stage.bekisting += 1;
-      const craneDur = Math.max(0.1, CT.bekisting * 0.15);
+      const dur = merged
+        ? (CT.setel + CT.bekisting) * 0.92
+        : CT.bekisting;
+      const craneDur = Math.max(0.1, dur * (merged ? 0.3 : 0.15));
       const start = acquireCrane(now, craneDur);
-      schedule(start + CT.bekisting, "endBekisting", { colId });
+      schedule(start + dur, "endBekisting", { colId });
     }
 
     function releaseKruBekisting(now) {
@@ -310,7 +313,7 @@ window.VSM_SIM = (() => {
       stage.bekisting = Math.max(0, stage.bekisting - 1);
       if (waitKruBekisting.length) {
         const next = waitKruBekisting.shift();
-        tryStartBekisting(now, next.colId);
+        tryStartBekisting(now, next.colId, next.merged);
       }
     }
 
@@ -340,15 +343,20 @@ window.VSM_SIM = (() => {
 
       if (ev.type === "endRakit") {
         releaseKruBesi(now);
-        stage.setel += 1;
-        const craneDur = Math.max(0.15, CT.setel * 0.85);
-        const start = acquireCrane(now, craneDur);
-        schedule(start + CT.setel, "endSetel", { colId: ev.colId });
+        if (scenario.mergeSetelBekisting) {
+          // Gabung setel+bekisting: hilangkan handoff terpisah
+          tryStartBekisting(now, ev.colId, true);
+        } else {
+          stage.setel += 1;
+          const craneDur = Math.max(0.15, CT.setel * 0.85);
+          const start = acquireCrane(now, craneDur);
+          schedule(start + CT.setel, "endSetel", { colId: ev.colId });
+        }
       }
 
       if (ev.type === "endSetel") {
         stage.setel = Math.max(0, stage.setel - 1);
-        tryStartBekisting(now, ev.colId);
+        tryStartBekisting(now, ev.colId, false);
       }
 
       if (ev.type === "endBekisting") {
@@ -512,12 +520,33 @@ window.VSM_SIM = (() => {
     const seed = options.seed ?? 7;
     const rng = mulberry32(seed);
 
-    const rate = tables.productivity[crews][forms];
+    let rate = tables.productivity[crews][forms];
     const crewIdle = tables.crewAvailPct[crews][forms];
-    const craneIdle = tables.craneIdlePct[crews][forms];
-    const formDelay = tables.formDelays[crews][forms];
-    const waitCure = tables.waitCurePct[crews][forms];
-    const act = tables.activityMin;
+    let craneIdle = tables.craneIdlePct[crews][forms];
+    let formDelay = [...tables.formDelays[crews][forms]];
+    let waitCure = tables.waitCurePct[crews][forms];
+    let act = { ...tables.activityMin };
+
+    // Kebijakan & proses wizard (ilustratif di atas tabel Halpin)
+    if (scenario.prioritasPullForm) {
+      formDelay[0] = Math.max(5, formDelay[0] * 0.55);
+      formDelay[1] = Math.max(5, formDelay[1] * 0.55);
+    }
+    if (scenario.jadwalCuring) {
+      waitCure = Math.max(5, waitCure * 0.55);
+      craneIdle = Math.min(90, craneIdle + 4);
+    }
+    if (scenario.processPreset === "ringkasSiklusForm") {
+      Object.keys(act).forEach((k) => {
+        act[k] = act[k] * 0.9;
+      });
+      rate = rate * 1.04;
+    }
+    if (scenario.processPreset === "gabungCleanReturn") {
+      act.cleanForm = act.cleanForm * 0.7;
+      act.moveStorage = act.moveStorage * 0.85;
+      rate = rate * 1.02;
+    }
 
     const formCycleMin =
       act.mixPour +

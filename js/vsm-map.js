@@ -145,41 +145,88 @@ window.VSM_MAP = (() => {
     const CT = window.VSM_DATA.normalizeCycleTime(scenario.cycleTimeJam);
     const W = scenario.waitingJam;
     const R = scenario.resources;
-    const steps = [
-      { name: "Rakit sangkar", ct: CT.rakit, op: R.kruBesi, note: "Yard" },
-      { name: "Setel sangkar", ct: CT.setel, op: R.crane, note: "crane" },
-      {
-        name: "Bekisting",
-        ct: CT.bekisting,
-        op: R.kruBekisting,
-        note: `${R.bekisting} set`,
-      },
-      {
-        name: "Inspeksi",
-        ct: CT.inspeksi,
-        op: 1,
-        note: scenario.corBerkelompok ? "terjadwal" : "ad-hoc",
-      },
-      {
-        name: "Cor",
-        ct: CT.cor,
-        op: R.pompa,
-        note: scenario.corBerkelompok ? "zona" : "per kolom",
-      },
-      { name: "Bongkar / pindah", ct: CT.bongkar, op: R.kruBekisting, note: "loop set" },
-    ];
-    const inventories = [
-      {
-        label: "WIP sangkar",
-        qty: scenario.pullFabrikasi ? scenario.wipSangkarMax || 4 : "menumpuk",
-        wait: scenario.pullFabrikasi ? "≤1 zona" : "push",
-      },
-      { label: "Siap bekisting", qty: "1–2", wait: "setel selesai" },
-      { label: "Siap inspeksi", qty: "1–2", wait: `${fNum(W.inspeksi, 1)} jam` },
-      { label: "Siap cor", qty: "1–3", wait: `${fNum(W.beton, 1)} jam` },
-      { label: "Curing", qty: R.bekisting, wait: "sebelum bongkar" },
-    ];
-    const processTime = window.VSM_DATA.processTimeJam(CT);
+    const merge = !!scenario.mergeSetelBekisting;
+    const steps = merge
+      ? [
+          { name: "Rakit sangkar", ct: CT.rakit, op: R.kruBesi, note: "Yard" },
+          {
+            name: "Setel + bekisting",
+            ct: (CT.setel + CT.bekisting) * 0.92,
+            op: R.kruBekisting,
+            note: `${R.bekisting} set · gabung`,
+          },
+          {
+            name: "Inspeksi",
+            ct: CT.inspeksi,
+            op: 1,
+            note: W.inspeksi <= 3 ? "terjadwal" : "ad-hoc",
+          },
+          {
+            name: "Cor",
+            ct: CT.cor,
+            op: R.pompa,
+            note: scenario.corBerkelompok ? "zona" : "per kolom",
+          },
+          {
+            name: "Bongkar / pindah",
+            ct: CT.bongkar,
+            op: R.kruBekisting,
+            note: "loop set",
+          },
+        ]
+      : [
+          { name: "Rakit sangkar", ct: CT.rakit, op: R.kruBesi, note: "Yard" },
+          { name: "Setel sangkar", ct: CT.setel, op: R.crane, note: "crane" },
+          {
+            name: "Bekisting",
+            ct: CT.bekisting,
+            op: R.kruBekisting,
+            note: `${R.bekisting} set`,
+          },
+          {
+            name: "Inspeksi",
+            ct: CT.inspeksi,
+            op: 1,
+            note: W.inspeksi <= 3 ? "terjadwal" : "ad-hoc",
+          },
+          {
+            name: "Cor",
+            ct: CT.cor,
+            op: R.pompa,
+            note: scenario.corBerkelompok ? "zona" : "per kolom",
+          },
+          {
+            name: "Bongkar / pindah",
+            ct: CT.bongkar,
+            op: R.kruBekisting,
+            note: "loop set",
+          },
+        ];
+    const inventories = merge
+      ? [
+          {
+            label: "WIP sangkar",
+            qty: scenario.pullFabrikasi ? scenario.wipSangkarMax || 4 : "menumpuk",
+            wait: scenario.pullFabrikasi ? "≤1 zona" : "push",
+          },
+          { label: "Siap inspeksi", qty: "1–2", wait: `${fNum(W.inspeksi, 1)} jam` },
+          { label: "Siap cor", qty: "1–3", wait: `${fNum(W.beton, 1)} jam` },
+          { label: "Curing", qty: R.bekisting, wait: "sebelum bongkar" },
+        ]
+      : [
+          {
+            label: "WIP sangkar",
+            qty: scenario.pullFabrikasi ? scenario.wipSangkarMax || 4 : "menumpuk",
+            wait: scenario.pullFabrikasi ? "≤1 zona" : "push",
+          },
+          { label: "Siap bekisting", qty: "1–2", wait: "setel selesai" },
+          { label: "Siap inspeksi", qty: "1–2", wait: `${fNum(W.inspeksi, 1)} jam` },
+          { label: "Siap cor", qty: "1–3", wait: `${fNum(W.beton, 1)} jam` },
+          { label: "Curing", qty: R.bekisting, wait: "sebelum bongkar" },
+        ];
+    const processTime = merge
+      ? CT.rakit + (CT.setel + CT.bekisting) * 0.92 + CT.inspeksi + CT.cor + CT.bongkar
+      : window.VSM_DATA.processTimeJam(CT);
     const leadTime =
       metrics?.leadTime ?? processTime + W.inspeksi + W.beton + W.crane * 0.5;
     const outAktual =
@@ -187,6 +234,8 @@ window.VSM_MAP = (() => {
       window.VSM_DATA.cases.insitu.outputAktualLapangan;
     const sumber =
       scenario.sumberData === "lapangan" ? "data lapangan" : "skenario";
+    const lastIdx = steps.length - 1;
+    const installIdx = merge ? 1 : 2;
     return {
       title: scenario.nama || "Current State",
       supplier: "Yard tulangan &\nready-mix",
@@ -194,12 +243,12 @@ window.VSM_MAP = (() => {
       steps,
       inventories,
       infoFlows: [
-        { from: 3, label: "Minta inspeksi", style: "manual" },
-        { from: 4, label: "Pesan beton", style: "manual" },
+        { from: merge ? 2 : 3, label: "Minta inspeksi", style: "manual" },
+        { from: merge ? 3 : 4, label: "Pesan beton", style: "manual" },
       ],
       returnLoop: {
-        from: 5,
-        to: 2,
+        from: lastIdx,
+        to: installIdx,
         label: `Return ${R.bekisting} set bekisting`,
       },
       processTime,

@@ -268,7 +268,6 @@ window.VSM_DATA = (() => {
     const bekisting = c.bekisting != null ? c.bekisting : 0;
     if (c.setelBekisting == null) c.setelBekisting = setel + bekisting;
     if (c.setel == null && c.bekisting == null && c.setelBekisting != null) {
-      // legacy: satu angka gabungan
       c.setel = c.setelBekisting * 0.2;
       c.bekisting = c.setelBekisting * 0.8;
     }
@@ -280,12 +279,321 @@ window.VSM_DATA = (() => {
     return c.rakit + c.setel + c.bekisting + c.inspeksi + c.cor + c.bongkar;
   }
 
+  /**
+   * Panduan ajar Future State — 3 fase berurutan, lalu siklus ulang.
+   * Di lapangan urutan lean sering terbalik; di sini tangga belajar dulu.
+   */
+  const FUTURE_GUIDE = {
+    principle:
+      "Urutan belajar: Kapasitas → Kebijakan → Proses, lalu ulang (resource sering bisa dikurangi). Di lapangan, lean sering mengutamakan buang waste dulu.",
+    steps: [
+      {
+        id: 1,
+        key: "kapasitas",
+        title: "1. Kapasitas resource",
+        blurb:
+          "Geser maksimal 2 resource dalam rentang terbatas sampai utilisasi tidak semuanya jenuh tanpa arah.",
+      },
+      {
+        id: 2,
+        key: "kebijakan",
+        title: "2. Kebijakan aliran",
+        blurb:
+          "Kunci resource, lalu uji tuas kebijakan (jadwal, batch, pull/WIP). Sering lebih murah daripada tambah alat.",
+      },
+      {
+        id: 3,
+        key: "proses",
+        title: "3. Struktur proses",
+        blurb:
+          "Sederhanakan aliran: gabung langkah, hilangkan tunggu ad-hoc, ringkas handoff. Setelah itu balik ke kapasitas.",
+      },
+    ],
+    insitu: {
+      maxResourceEdits: 2,
+      resources: [
+        { key: "bekisting", label: "Set bekisting", min: 3, max: 6, step: 1 },
+        { key: "crane", label: "Crane", min: 1, max: 2, step: 1 },
+        { key: "kruBesi", label: "Kru besi", min: 2, max: 6, step: 1 },
+        {
+          key: "kruBekisting",
+          label: "Kru bekisting",
+          min: 2,
+          max: 5,
+          step: 1,
+        },
+      ],
+      policies: [
+        {
+          id: "inspeksiTerjadwal",
+          label: "Inspeksi terjadwal",
+          desc: "Tunggu inspeksi turun tajam (ad-hoc → jadwal zona).",
+        },
+        {
+          id: "corBerkelompok",
+          label: "Cor berkelompok",
+          desc: "Satu mobilisasi beton untuk beberapa kolom zona.",
+        },
+        {
+          id: "pullFabrikasi",
+          label: "Pull fabrikasi (WIP cap)",
+          desc: "Batasi WIP sangkar ≈ 1 zona agar tidak menumpuk.",
+        },
+      ],
+      processPresets: [
+        {
+          id: "none",
+          label: "Tanpa ubah struktur proses",
+          desc: "Urutan stasiun sama seperti current state.",
+        },
+        {
+          id: "gabungSetelBekisting",
+          label: "Gabung setel + pasang bekisting",
+          desc: "Hilangkan handoff; satu langkah terpadu (~8% lebih cepat).",
+        },
+        {
+          id: "hilangkanTungguAdhoc",
+          label: "Hilangkan tunggu inspeksi ad-hoc",
+          desc: "Inspeksi menempel takt; tunggu NVA inspeksi hampir nol.",
+        },
+        {
+          id: "ringkasHandoff",
+          label: "Ringkas handoff antar stasiun",
+          desc: "CT tiap stasiun dipangkas ~10% (standarisasi gerak).",
+        },
+      ],
+    },
+    precast: {
+      maxResourceEdits: 2,
+      resources: [
+        { key: "crews", label: "Jumlah kru", min: 2, max: 5, step: 1 },
+        {
+          key: "forms",
+          label: "Jumlah form",
+          min: 2,
+          max: 8,
+          step: 2,
+          allowed: [2, 4, 6, 8],
+        },
+      ],
+      policies: [
+        {
+          id: "prioritasPullForm",
+          label: "Prioritas pull & clean form",
+          desc: "Kurangi delay pull/clean (kebijakan antrean kru).",
+        },
+        {
+          id: "jadwalCuring",
+          label: "Jadwal masuk curing",
+          desc: "Turunkan antrean tunggu tunnel (koordinasi crane).",
+        },
+      ],
+      processPresets: [
+        {
+          id: "none",
+          label: "Tanpa ubah struktur proses",
+          desc: "Aktivitas Halpin tetap.",
+        },
+        {
+          id: "ringkasSiklusForm",
+          label: "Ringkas siklus form",
+          desc: "Waktu aktivitas form dipangkas ~10%.",
+        },
+        {
+          id: "gabungCleanReturn",
+          label: "Gabung clean + return form",
+          desc: "Handoff clean/return dipendekkan.",
+        },
+      ],
+    },
+  };
+
+  function clampResource(meta, value, fallback) {
+    let v = Number(value);
+    if (Number.isNaN(v)) v = fallback;
+    if (meta.allowed) {
+      const allowed = meta.allowed;
+      let best = allowed[0];
+      let bestDist = Math.abs(v - best);
+      allowed.forEach((a) => {
+        const d = Math.abs(v - a);
+        if (d < bestDist) {
+          best = a;
+          bestDist = d;
+        }
+      });
+      return best;
+    }
+    v = Math.round(v / (meta.step || 1)) * (meta.step || 1);
+    return Math.min(meta.max, Math.max(meta.min, v));
+  }
+
+  const caseMap = { insitu: inSitu, precast };
+
+  /** Bangun skenario future dari draft wizard (3 fase). */
+  function buildFutureScenario(caseId, draft) {
+    const guide = FUTURE_GUIDE[caseId];
+    const base = caseMap[caseId]?.current;
+    if (!guide || !base) throw new Error("Kasus tidak dikenal");
+
+    if (caseId === "insitu") {
+      const R = { ...base.resources };
+      guide.resources.forEach((meta) => {
+        R[meta.key] = clampResource(meta, draft.resources?.[meta.key], R[meta.key]);
+      });
+
+      let CT = normalizeCycleTime({ ...base.cycleTimeJam });
+      let W = { ...base.waitingJam };
+      const policies = draft.policies || {};
+      const preset = draft.processPreset || "none";
+
+      if (policies.inspeksiTerjadwal) W.inspeksi = Math.min(W.inspeksi, 2.4);
+      if (policies.corBerkelompok) W.beton = Math.min(W.beton, 1.8);
+      if (policies.pullFabrikasi) W.crane = Math.min(W.crane, 1.5);
+
+      let mergeSetelBekisting = false;
+      if (preset === "gabungSetelBekisting") {
+        mergeSetelBekisting = true;
+        CT = normalizeCycleTime({
+          ...CT,
+          setel: CT.setel,
+          bekisting: CT.bekisting,
+          setelBekisting: (CT.setel + CT.bekisting) * 0.92,
+        });
+      }
+      if (preset === "hilangkanTungguAdhoc") {
+        W.inspeksi = Math.min(W.inspeksi, 0.3);
+      }
+      if (preset === "ringkasHandoff") {
+        CT = normalizeCycleTime({
+          rakit: CT.rakit * 0.9,
+          setel: CT.setel * 0.9,
+          bekisting: CT.bekisting * 0.9,
+          inspeksi: CT.inspeksi * 0.9,
+          cor: CT.cor * 0.9,
+          bongkar: CT.bongkar * 0.9,
+        });
+      }
+
+      const extraForms = Math.max(0, R.bekisting - base.resources.bekisting);
+      const investasi = extraForms * HARGA_SET_BEKISTING;
+      const biayaOperasiHarian =
+        base.biayaOperasiHarian +
+        extraForms * 150_000 +
+        Math.max(0, R.kruBesi - base.resources.kruBesi) * 80_000 +
+        Math.max(0, R.kruBekisting - base.resources.kruBekisting) * 80_000 +
+        Math.max(0, R.crane - base.resources.crane) * 200_000;
+
+      const parts = [];
+      guide.resources.forEach((meta) => {
+        if (R[meta.key] !== base.resources[meta.key]) {
+          parts.push(`${meta.label}=${R[meta.key]}`);
+        }
+      });
+      if (policies.inspeksiTerjadwal) parts.push("inspeksi jadwal");
+      if (policies.corBerkelompok) parts.push("cor kelompok");
+      if (policies.pullFabrikasi) parts.push("pull WIP");
+      if (preset !== "none") {
+        const p = guide.processPresets.find((x) => x.id === preset);
+        parts.push(p ? p.label : preset);
+      }
+
+      return {
+        id: draft.id || "FS",
+        nama: parts.length ? `FS · ${parts.join(" · ")}` : "FS · sama current",
+        deskripsi:
+          "Skenario future dari wizard ajar (kapasitas → kebijakan → proses).",
+        sumberData: "lapangan+wizard",
+        investasi,
+        resources: R,
+        cycleTimeJam: CT,
+        waitingJam: W,
+        biayaOperasiHarian,
+        biayaTetapProyek: investasi,
+        corBerkelompok: !!policies.corBerkelompok,
+        pullFabrikasi: !!policies.pullFabrikasi,
+        wipSangkarMax: policies.pullFabrikasi ? 4 : undefined,
+        mergeSetelBekisting,
+        processPreset: preset,
+        wizardStep: draft.step || 1,
+      };
+    }
+
+    // precast
+    const crewsMeta = guide.resources.find((r) => r.key === "crews");
+    const formsMeta = guide.resources.find((r) => r.key === "forms");
+    const crews = clampResource(crewsMeta, draft.resources?.crews, base.crews);
+    const forms = clampResource(formsMeta, draft.resources?.forms, base.forms);
+    const policies = draft.policies || {};
+    const preset = draft.processPreset || "none";
+
+    const extraForms = Math.max(0, forms - base.forms);
+    const investasi = extraForms * (base.biayaPerForm || 25_000_000);
+
+    const parts = [];
+    if (crews !== base.crews) parts.push(`kru=${crews}`);
+    if (forms !== base.forms) parts.push(`form=${forms}`);
+    if (policies.prioritasPullForm) parts.push("prioritas pull");
+    if (policies.jadwalCuring) parts.push("jadwal curing");
+    if (preset !== "none") {
+      const p = guide.processPresets.find((x) => x.id === preset);
+      parts.push(p ? p.label : preset);
+    }
+
+    return {
+      id: draft.id || "FS",
+      nama: parts.length ? `FS · ${parts.join(" · ")}` : "FS · sama current",
+      deskripsi:
+        "Skenario future wizard (Halpin capacity + kebijakan/proses ilustratif).",
+      crews,
+      forms,
+      investasi,
+      biayaOperasiHarianPerKru: base.biayaOperasiHarianPerKru,
+      biayaOperasiHarianDasar: base.biayaOperasiHarianDasar,
+      biayaPerForm: base.biayaPerForm,
+      prioritasPullForm: !!policies.prioritasPullForm,
+      jadwalCuring: !!policies.jadwalCuring,
+      processPreset: preset,
+      wizardStep: draft.step || 1,
+    };
+  }
+
+  function defaultFutureDraft(caseId) {
+    const base = caseMap[caseId].current;
+    if (caseId === "insitu") {
+      return {
+        step: 1,
+        resources: { ...base.resources },
+        unlocked: [],
+        policies: {
+          inspeksiTerjadwal: false,
+          corBerkelompok: false,
+          pullFabrikasi: false,
+        },
+        processPreset: "none",
+        seq: 0,
+      };
+    }
+    return {
+      step: 1,
+      resources: { crews: base.crews, forms: base.forms },
+      unlocked: [],
+      policies: { prioritasPullForm: false, jadwalCuring: false },
+      processPreset: "none",
+      seq: 0,
+    };
+  }
+
   return {
     LABEL,
     HARGA_SET_BEKISTING,
-    cases: { insitu: inSitu, precast },
+    FUTURE_GUIDE,
+    cases: caseMap,
     normalizeCycleTime,
     processTimeJam,
+    buildFutureScenario,
+    defaultFutureDraft,
+    clampResource,
     formatRp(n) {
       return new Intl.NumberFormat("id-ID", {
         style: "currency",

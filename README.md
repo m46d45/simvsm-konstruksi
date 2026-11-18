@@ -26,7 +26,7 @@ Buka `http://127.0.0.1:8765` di browser.
 1. Dari **Beranda**, atau langsung lewat navigasi kanan: pilih operasi **In-Situ** atau **Precast**.
 2. Di dalam operasi, pilih tahap **Current State** atau **Future State**.
 3. **Current State:** baca narasi/resource, peta VSM, jalankan simulasi → indikator sistem & resource.
-4. **Future State:** pilih/jalankan skenario; bandingkan dengan Current State di bagian bawah halaman yang sama (tabel + empat grafik).
+4. **Future State (wizard 3 fase):** (1) kapasitas resource terbatas → (2) kebijakan aliran → (3) struktur proses, lalu siklus ulang. Setiap “Jalankan fase ini” dibanding ke Current State di bawah halaman.
 
 ### Sistem vs resource
 

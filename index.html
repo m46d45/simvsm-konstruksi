@@ -210,23 +210,28 @@
 
         <div class="hero">
           <span class="hero-badge" id="future-case-badge">Future State</span>
-          <h2 id="future-title">Pilih skenario perbaikan</h2>
+          <h2 id="future-title">Wizard Future State</h2>
           <p class="lead">
-            Ubah sumber daya atau kebijakan aliran, jalankan skenario, lalu bandingkan
-            langsung dengan Current State di bagian bawah halaman ini.
+            Perbaikan dilakukan bertahap: <strong>kapasitas</strong> → <strong>kebijakan</strong> →
+            <strong>proses</strong>, lalu siklus diulang (setelah aliran membaik, resource sering bisa dikurangi).
+            Di lapangan, lean sering mengutamakan buang waste dulu — di sini kita naik tangga belajar.
           </p>
           <div class="note-ilustrasi">Estimasi investasi dan biaya bersifat ilustrasi.</div>
         </div>
 
-        <div class="panel">
-          <h3>Skenario tersedia</h3>
-          <div class="scenario-list" id="scenario-list"></div>
+        <div class="panel" id="future-wizard-panel">
+          <ol class="wizard-steps" id="wizard-step-indicator" aria-label="Fase future state"></ol>
+          <p class="muted" id="wizard-step-blurb"></p>
+          <div id="wizard-body"></div>
           <div class="btn-row" style="margin-top: 1rem">
-            <button type="button" class="btn btn-primary" id="btn-run-scenario">
-              Jalankan Skenario Terpilih
+            <button type="button" class="btn btn-primary" id="btn-run-wizard">
+              Jalankan fase ini
             </button>
-            <button type="button" class="btn btn-secondary" id="btn-run-all-scenarios">
-              Jalankan Semua Skenario
+            <button type="button" class="btn btn-secondary" id="btn-wizard-next">
+              Lanjut fase berikutnya
+            </button>
+            <button type="button" class="btn btn-ghost" id="btn-wizard-reset">
+              Reset draft ke Current
             </button>
           </div>
           <div class="loading-bar" id="future-loading" aria-hidden="true"><span></span></div>
@@ -293,8 +298,8 @@
             <div>
               <h3>Perbandingan Current vs Future</h3>
               <p class="muted">
-                Tabel dan grafik untuk skenario yang sudah dijalankan pada operasi ini.
-                Pakai “Jalankan Semua Skenario” agar banding lengkap.
+                Setiap “Jalankan fase ini” menambah baris future. Bandingkan dengan Current State
+                untuk melihat efek kapasitas, kebijakan, lalu proses.
               </p>
             </div>
             <button type="button" class="btn btn-ghost" id="btn-reset-runs">

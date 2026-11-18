@@ -787,6 +787,135 @@ footer.app-footer {
   font-size: 0.85rem;
 }
 
+/* Wizard Future State — 3 fase */
+.wizard-steps {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.45rem;
+  list-style: none;
+  margin: 0 0 0.75rem;
+  padding: 0;
+}
+
+.wizard-steps li {
+  flex: 1 1 10rem;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  padding: 0.65rem 0.75rem;
+  background: #fff;
+  cursor: pointer;
+  color: var(--ink-soft);
+  font-size: 0.88rem;
+  font-weight: 600;
+}
+
+.wizard-steps li .wiz-num {
+  display: block;
+  font-size: 0.72rem;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  color: var(--muted);
+  margin-bottom: 0.15rem;
+}
+
+.wizard-steps li.active {
+  border-color: var(--teal);
+  box-shadow: inset 0 0 0 1px var(--teal);
+  color: var(--ink);
+  background: linear-gradient(180deg, #fff 0%, #eef6f3 100%);
+}
+
+.wizard-steps li.done {
+  border-color: #b7cfc7;
+}
+
+.wizard-grid {
+  display: grid;
+  gap: 0.75rem;
+}
+
+.wizard-resource {
+  display: grid;
+  grid-template-columns: minmax(7rem, 11rem) 1fr auto;
+  gap: 0.55rem 0.75rem;
+  align-items: center;
+  padding: 0.65rem 0.75rem;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  background: #fff;
+}
+
+.wizard-resource.locked {
+  opacity: 0.55;
+}
+
+.wizard-resource label.lock {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.35rem;
+  font-size: 0.82rem;
+  font-weight: 600;
+  color: var(--ink-soft);
+}
+
+.wizard-resource input[type="range"] {
+  width: 100%;
+}
+
+.wizard-resource .val {
+  font-family: var(--font-display);
+  font-weight: 700;
+  min-width: 2.2rem;
+  text-align: right;
+}
+
+.wizard-hint {
+  font-size: 0.85rem;
+  color: var(--muted);
+  margin: 0.25rem 0 0.5rem;
+}
+
+.wizard-check,
+.wizard-radio {
+  display: flex;
+  gap: 0.65rem;
+  align-items: flex-start;
+  padding: 0.7rem 0.8rem;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  background: #fff;
+  margin-bottom: 0.45rem;
+  cursor: pointer;
+}
+
+.wizard-check:has(input:checked),
+.wizard-radio:has(input:checked) {
+  border-color: var(--teal);
+  background: #f3faf7;
+}
+
+.wizard-check .title,
+.wizard-radio .title {
+  font-weight: 700;
+  color: var(--ink);
+}
+
+.wizard-check .desc,
+.wizard-radio .desc {
+  font-size: 0.86rem;
+  color: var(--muted);
+  margin-top: 0.15rem;
+}
+
+.wizard-loop-note {
+  margin-top: 0.85rem;
+  padding: 0.75rem 0.9rem;
+  border-left: 3px solid var(--amber, #c47a12);
+  background: rgba(196, 122, 18, 0.08);
+  border-radius: 0 10px 10px 0;
+  font-size: 0.9rem;
+}
+
 /* Tab tahap di dalam operasi: Current State | Future State */
 .phase-tabs {
   display: inline-flex;

@@ -23,11 +23,10 @@ Buka `http://127.0.0.1:8765` di browser.
 
 ## Alur penggunaan
 
-1. Pilih kasus di beranda (In-Situ atau Precast).
-2. Lihat **peta VSM standar** (process box, segitiga WIP, timeline VA/NVA, aliran info/material, return resource).
-3. Jalankan **Current State** → lihat **indikator sistem** (throughput, WIP total, lead time, util bottleneck) dan **indikator resource** (utilisasi semua resource + WIP per stasiun), grafik, bottleneck & waste.
-4. Pilih skenario **Future State** → jalankan (peta future state ikut ditampilkan).
-5. Buka **Perbandingan** → tabel + empat grafik bar (produktivitas, lead time, utilisasi, unit price).
+1. Dari **Beranda**, atau langsung lewat navigasi kanan: pilih operasi **In-Situ** atau **Precast**.
+2. Di dalam operasi, pilih tahap **Current State** atau **Future State**.
+3. **Current State:** baca narasi/resource, peta VSM, jalankan simulasi → indikator sistem & resource.
+4. **Future State:** pilih/jalankan skenario; bandingkan dengan Current State di bagian bawah halaman yang sama (tabel + empat grafik).
 
 ### Sistem vs resource
 

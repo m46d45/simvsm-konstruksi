@@ -28,14 +28,11 @@
         </a>
         <nav class="nav-tabs" aria-label="Navigasi utama">
           <button type="button" data-nav="home" class="active">Beranda</button>
-          <button type="button" data-nav="current" id="nav-current" disabled>
-            Current State
+          <button type="button" data-nav-case="insitu" id="nav-insitu">
+            In-Situ
           </button>
-          <button type="button" data-nav="future" id="nav-future" disabled>
-            Future State
-          </button>
-          <button type="button" data-nav="compare" id="nav-compare" disabled>
-            Perbandingan
+          <button type="button" data-nav-case="precast" id="nav-precast">
+            Precast
           </button>
         </nav>
       </div>
@@ -49,9 +46,9 @@
           <h2 id="home-title">Petakan aliran nilai, uji perbaikan sebelum ke lapangan</h2>
           <p class="lead">
             Aplikasi ini membantu mahasiswa menjalankan simulasi <em>current state</em>,
-            menemukan bottleneck dan waste, lalu membandingkan skenario
-            <em>future state</em> untuk dua operasi berulang: pengecoran kolom in-situ
-            dan produksi panel di plant precast.
+            menemukan bottleneck dan waste, lalu menguji skenario
+            <em>future state</em> (dengan perbandingan di halaman yang sama) untuk
+            dua operasi: pengecoran kolom in-situ dan produksi panel precast.
           </p>
           <div class="note-ilustrasi">Semua angka bersifat contoh / ilustrasi sampai diganti data lapangan.</div>
         </div>
@@ -104,9 +101,9 @@
 
       <!-- CURRENT STATE -->
       <section id="view-current" class="view" aria-labelledby="current-title">
-        <div class="case-switch" role="tablist" aria-label="Pilih kasus">
-          <button type="button" data-switch-case="insitu" class="active">In-Situ</button>
-          <button type="button" data-switch-case="precast">Precast</button>
+        <div class="phase-tabs" role="tablist" aria-label="Tahap dalam operasi">
+          <button type="button" data-phase="current" class="active">Current State</button>
+          <button type="button" data-phase="future">Future State</button>
         </div>
 
         <div class="hero">
@@ -204,19 +201,19 @@
         </div>
       </section>
 
-      <!-- FUTURE STATE -->
+      <!-- FUTURE STATE (+ banding vs Current State) -->
       <section id="view-future" class="view" aria-labelledby="future-title">
-        <div class="case-switch" role="tablist" aria-label="Pilih kasus">
-          <button type="button" data-switch-case="insitu">In-Situ</button>
-          <button type="button" data-switch-case="precast">Precast</button>
+        <div class="phase-tabs" role="tablist" aria-label="Tahap dalam operasi">
+          <button type="button" data-phase="current">Current State</button>
+          <button type="button" data-phase="future" class="active">Future State</button>
         </div>
 
         <div class="hero">
-          <span class="hero-badge">Future State · Improvements</span>
+          <span class="hero-badge" id="future-case-badge">Future State</span>
           <h2 id="future-title">Pilih skenario perbaikan</h2>
           <p class="lead">
-            Setiap skenario mengubah sumber daya atau kebijakan aliran. Jalankan satu per
-            satu, lalu bandingkan di halaman Perbandingan.
+            Ubah sumber daya atau kebijakan aliran, jalankan skenario, lalu bandingkan
+            langsung dengan Current State di bagian bawah halaman ini.
           </p>
           <div class="note-ilustrasi">Estimasi investasi dan biaya bersifat ilustrasi.</div>
         </div>
@@ -230,9 +227,6 @@
             </button>
             <button type="button" class="btn btn-secondary" id="btn-run-all-scenarios">
               Jalankan Semua Skenario
-            </button>
-            <button type="button" class="btn btn-secondary" id="btn-to-compare" disabled>
-              Lihat Perbandingan
             </button>
           </div>
           <div class="loading-bar" id="future-loading" aria-hidden="true"><span></span></div>
@@ -293,52 +287,38 @@
             </div>
           </div>
         </div>
-      </section>
 
-      <!-- COMPARE -->
-      <section id="view-compare" class="view" aria-labelledby="compare-title">
-        <div class="case-switch" role="tablist" aria-label="Pilih kasus">
-          <button type="button" data-switch-case="insitu">In-Situ</button>
-          <button type="button" data-switch-case="precast">Precast</button>
-        </div>
-
-        <div class="hero">
-          <span class="hero-badge">Perbandingan skenario</span>
-          <h2 id="compare-title">Current vs Future State</h2>
-          <p class="lead">
-            Bandingkan produktivitas, lead time, utilisasi, biaya operasi, investasi, dan
-            unit price estimasi untuk skenario yang sudah dijalankan.
-          </p>
-        </div>
-
-        <div id="compare-empty" class="empty-state">
-          Belum ada hasil. Jalankan Current State dan minimal satu skenario Future State.
-        </div>
-
-        <div id="compare-content" class="hidden">
-          <div class="panel">
-            <div class="panel-head">
-              <h3>Tabel perbandingan</h3>
-              <button type="button" class="btn btn-ghost" id="btn-reset-runs">
-                Reset hasil kasus ini
-              </button>
+        <div class="panel" id="compare-panel">
+          <div class="panel-head">
+            <div>
+              <h3>Perbandingan Current vs Future</h3>
+              <p class="muted">
+                Tabel dan grafik untuk skenario yang sudah dijalankan pada operasi ini.
+                Pakai “Jalankan Semua Skenario” agar banding lengkap.
+              </p>
             </div>
+            <button type="button" class="btn btn-ghost" id="btn-reset-runs">
+              Reset hasil operasi ini
+            </button>
+          </div>
+
+          <div id="compare-empty" class="empty-state">
+            Belum ada hasil. Jalankan Current State (di tab Current) dan minimal satu skenario di sini.
+          </div>
+
+          <div id="compare-content" class="hidden">
             <div class="table-wrap">
               <table class="compare" id="compare-table">
                 <thead></thead>
                 <tbody></tbody>
               </table>
             </div>
-          </div>
 
-          <div class="panel">
-            <h3>Grafik perbandingan (satu satuan per grafik)</h3>
-            <p class="muted" style="margin-top:-0.35rem;margin-bottom:0.85rem">
-              Tiap grafik: Current State + semua future yang sudah dijalankan.
+            <h4 class="subhead" style="margin-top:1.25rem">Grafik perbandingan</h4>
+            <p class="muted" style="margin-bottom:0.85rem">
               <span style="color:#3d5a73;font-weight:700">Current State</span> (steel) ·
               <span style="color:#0f6b5c;font-weight:700">Future State</span> (teal) ·
               <strong>min</strong> = arsir · <strong>maks</strong> = outline amber.
-              Angka di atas bar. Pakai “Jalankan Semua Skenario” untuk banding penuh.
             </p>
             <ul class="compare-swatch" aria-hidden="true">
               <li><span class="sw sw-cs"></span> Current State</li>

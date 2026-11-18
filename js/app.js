@@ -4,7 +4,7 @@
 (() => {
   const state = {
     caseId: null,
-    view: "home",
+    view: "home", // home | current | future
     runs: {
       insitu: {},
       precast: {},
@@ -19,39 +19,41 @@
     return window.VSM_DATA.cases[state.caseId];
   }
 
-  function enableNav(ids) {
-    ids.forEach((id) => {
-      const btn = $(`#nav-${id}`);
-      if (btn) btn.disabled = false;
+  /** Sync highlight: Beranda vs operasi (In-Situ/Precast) + tab Current/Future */
+  function syncNavChrome() {
+    $$(".nav-tabs [data-nav]").forEach((btn) => {
+      btn.classList.toggle("active", state.view === "home" && btn.dataset.nav === "home");
+    });
+    $$(".nav-tabs [data-nav-case]").forEach((btn) => {
+      const onOp =
+        state.view !== "home" && btn.dataset.navCase === state.caseId;
+      btn.classList.toggle("active", onOp);
+    });
+    $$("[data-phase]").forEach((btn) => {
+      btn.classList.toggle("active", btn.dataset.phase === state.view);
     });
   }
 
   function setView(view) {
     state.view = view;
-    $$(".view").forEach((el) => el.classList.toggle("active", el.id === `view-${view}`));
-    $$(".nav-tabs button").forEach((btn) => {
-      btn.classList.toggle("active", btn.dataset.nav === view);
-    });
+    $$(".view").forEach((el) =>
+      el.classList.toggle("active", el.id === `view-${view}`)
+    );
+    syncNavChrome();
     if (view !== "home" && state.caseId) {
-      syncCaseSwitchers();
       if (view === "current") renderCurrentSetup();
-      if (view === "future") renderScenarioList();
-      if (view === "compare") renderCompare();
+      if (view === "future") {
+        renderScenarioList();
+        renderCompare();
+      }
     }
     window.scrollTo({ top: 0, behavior: "smooth" });
   }
 
-  function syncCaseSwitchers() {
-    $$("[data-switch-case]").forEach((btn) => {
-      btn.classList.toggle("active", btn.dataset.switchCase === state.caseId);
-    });
-  }
-
-  function openCase(caseId) {
+  function openCase(caseId, phase = "current") {
     state.caseId = caseId;
     state.selectedScenario = caseData().scenarios[0]?.id || null;
-    enableNav(["current", "future", "compare"]);
-    setView("current");
+    setView(phase === "future" ? "future" : "current");
   }
 
   function renderCurrentSetup() {
@@ -62,13 +64,17 @@
     $("#current-case-badge").textContent =
       caseIdLabel() + " · Current State";
 
-    $("#current-process-note").textContent =
-      "Baca narasi dan tabel resource di bawah, lalu lihat peta VSM. Semua angka bersifat ilustrasi.";
+    const note = $("#current-process-note");
+    if (note) {
+      note.textContent =
+        "Baca narasi dan tabel resource di bawah, lalu lihat peta VSM. Semua angka bersifat ilustrasi.";
+    }
 
     const hasRun = !!state.runs[state.caseId].CS;
     $("#current-status").textContent = hasRun ? "Sudah dijalankan" : "Belum dijalankan";
     $("#current-status").className = `status-pill ${hasRun ? "done" : "pending"}`;
-    $("#btn-to-future").disabled = !hasRun;
+    const toFuture = $("#btn-to-future");
+    if (toFuture) toFuture.disabled = !hasRun;
 
     window.VSM_MAP.mountNarrative(
       $("#current-operasi-narasi"),
@@ -307,6 +313,12 @@
 
   function renderScenarioList() {
     const c = caseData();
+    if (!c) return;
+    const badge = $("#future-case-badge");
+    if (badge) badge.textContent = `${caseIdLabel()} · Future State`;
+    const title = $("#future-title");
+    if (title) title.textContent = `Future State — ${c.nama}`;
+
     const list = $("#scenario-list");
     list.innerHTML = "";
     if (!state.selectedScenario) {
@@ -334,9 +346,6 @@
       list.appendChild(label);
     });
 
-    const hasAnyFuture = Object.keys(state.runs[state.caseId]).some((k) => k !== "CS");
-    $("#btn-to-compare").disabled = !(state.runs[state.caseId].CS && hasAnyFuture);
-
     const lastId = state.selectedScenario;
     if (state.runs[state.caseId][lastId]) {
       showRunResults("future", state.runs[state.caseId][lastId]);
@@ -354,10 +363,10 @@
     );
     state.runs[state.caseId][id] = result;
     showRunResults("future", result);
-    $("#btn-to-compare").disabled = false;
+    renderCompare();
   }
 
-  /** Jalankan semua alternatif agar grafik perbandingan berisi CS + seluruh skenario */
+  /** Jalankan semua alternatif agar banding CS + seluruh skenario terisi */
   async function runAllScenarios() {
     const c = caseData();
     if (!c) return;
@@ -381,8 +390,8 @@
       state.selectedScenario = last.scenarioId;
       showRunResults("future", last);
     }
-    $("#btn-to-compare").disabled = false;
     renderScenarioList();
+    renderCompare();
   }
 
   function renderCompare() {
@@ -484,8 +493,11 @@
     state.runs[state.caseId] = {};
     $("#future-results").classList.add("hidden");
     $("#current-results").classList.add("hidden");
-    renderCurrentSetup();
-    renderCompare();
+    if (state.view === "current") renderCurrentSetup();
+    if (state.view === "future") {
+      renderScenarioList();
+      renderCompare();
+    }
   }
 
   // Events — delegation agar tetap hidup meski DOM diganti / init terlambat
@@ -493,32 +505,33 @@
     document.body.addEventListener("click", (e) => {
       const openBtn = e.target.closest("[data-open-case]");
       if (openBtn) {
-        openCase(openBtn.dataset.openCase);
+        openCase(openBtn.dataset.openCase, "current");
         return;
       }
 
-      const nav = e.target.closest("[data-nav]");
-      if (nav) {
+      const homeNav = e.target.closest("[data-nav='home']");
+      if (homeNav) {
         e.preventDefault();
-        const view = nav.dataset.nav;
-        if (nav.tagName === "BUTTON" && nav.disabled) return;
-        if (view === "home") {
-          setView("home");
-          return;
-        }
-        if (!state.caseId) return;
-        setView(view);
+        setView("home");
         return;
       }
 
-      const switchBtn = e.target.closest("[data-switch-case]");
-      if (switchBtn) {
-        state.caseId = switchBtn.dataset.switchCase;
-        state.selectedScenario =
-          window.VSM_DATA.cases[state.caseId].scenarios[0]?.id || null;
-        enableNav(["current", "future", "compare"]);
-        syncCaseSwitchers();
-        setView(state.view === "home" ? "current" : state.view);
+      const caseNav = e.target.closest("[data-nav-case]");
+      if (caseNav) {
+        e.preventDefault();
+        const caseId = caseNav.dataset.navCase;
+        const keepPhase =
+          state.view === "future" || state.view === "current"
+            ? state.view
+            : "current";
+        openCase(caseId, keepPhase);
+        return;
+      }
+
+      const phaseBtn = e.target.closest("[data-phase]");
+      if (phaseBtn) {
+        if (!state.caseId) return;
+        setView(phaseBtn.dataset.phase);
         return;
       }
 
@@ -536,10 +549,6 @@
       }
       if (e.target.closest("#btn-run-all-scenarios")) {
         runAllScenarios();
-        return;
-      }
-      if (e.target.closest("#btn-to-compare")) {
-        setView("compare");
         return;
       }
       if (e.target.closest("#btn-reset-runs")) {

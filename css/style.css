@@ -753,10 +753,78 @@ footer.app-footer {
   }
 }
 
+/* —— Narasi operasi (sebelum peta) —— */
+.narasi-blok {
+  margin-top: 0.35rem;
+}
+
+.narasi-lead {
+  margin: 0 0 0.85rem;
+  color: var(--ink-soft);
+  max-width: 75ch;
+}
+
+.narasi-blok h4 {
+  margin: 0.85rem 0 0.4rem;
+  font-family: var(--font-display);
+  font-size: 1.05rem;
+}
+
+.narasi-steps {
+  margin: 0;
+  padding-left: 1.2rem;
+  color: var(--ink-soft);
+}
+
+.narasi-steps li {
+  margin-bottom: 0.35rem;
+}
+
+.narasi-foot {
+  margin: 0.85rem 0 0;
+}
+
+.resource-table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 0.92rem;
+  min-width: 480px;
+}
+
+.resource-table th,
+.resource-table td {
+  padding: 0.55rem 0.65rem;
+  border-bottom: 1px solid var(--line);
+  text-align: left;
+}
+
+.resource-table th {
+  background: var(--paper-2);
+  font-size: 0.75rem;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+  color: var(--muted);
+}
+
+.resource-table td.num {
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+  width: 5rem;
+}
+
+.resource-table tbody tr:hover {
+  background: rgba(15, 107, 92, 0.04);
+}
+
 /* —— Peta VSM standar —— */
 .vsm-host {
   overflow-x: auto;
   -webkit-overflow-scrolling: touch;
+}
+
+.vsm-svg text {
+  /* Jaga teks tetap terbaca; fill utama sudah inline di atribut */
+  paint-order: stroke fill;
 }
 
 .vsm-map-wrap {
@@ -925,12 +993,12 @@ footer.app-footer {
 }
 
 .lg-tri {
-  width: 0;
-  height: 0;
-  border-left: 7px solid transparent;
-  border-right: 7px solid transparent;
-  border-bottom: 12px solid #1c2421;
+  width: 14px;
+  height: 12px;
   display: inline-block;
+  background: #fff;
+  clip-path: polygon(50% 0, 0 100%, 100% 100%);
+  box-shadow: 0 0 0 1.5px #1c2421;
 }
 
 .lg-mat {

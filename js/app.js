@@ -62,19 +62,19 @@
     $("#current-case-badge").textContent =
       caseIdLabel() + " · Current State";
 
-    if (state.caseId === "insitu") {
-      const cur = c.current;
-      $("#current-process-note").textContent = `Sumber daya: ${cur.resources.bekisting} set bekisting, ${cur.resources.crane} crane, ${cur.resources.kruBekisting} kru bekisting, ${cur.resources.kruBesi} kru besi · zona ${c.zona} kolom · CT (jam): rakit ${cur.cycleTimeJam.rakit}, setel ${cur.cycleTimeJam.setelBekisting}, inspeksi ${cur.cycleTimeJam.inspeksi}, cor ${cur.cycleTimeJam.cor}, bongkar ${cur.cycleTimeJam.bongkar}`;
-    } else {
-      const cur = c.current;
-      $("#current-process-note").textContent = `Current: ${cur.crews} kru + ${cur.forms} form · kuantitas per form ${c.kuantitasPerForm} elemen · produktivitas acuan Halpin ~7,98 elemen/jam`;
-    }
+    $("#current-process-note").textContent =
+      "Baca narasi dan tabel resource di bawah, lalu lihat peta VSM. Semua angka bersifat ilustrasi.";
 
     const hasRun = !!state.runs[state.caseId].CS;
     $("#current-status").textContent = hasRun ? "Sudah dijalankan" : "Belum dijalankan";
     $("#current-status").className = `status-pill ${hasRun ? "done" : "pending"}`;
     $("#btn-to-future").disabled = !hasRun;
 
+    window.VSM_MAP.mountNarrative(
+      $("#current-operasi-narasi"),
+      state.caseId,
+      c.current
+    );
     window.VSM_MAP.mount(
       $("#current-vsm-map"),
       state.caseId,
@@ -199,6 +199,11 @@
       const scenario = window.VSM_SIM.getScenario(
         result.caseId,
         result.scenarioId
+      );
+      window.VSM_MAP.mountNarrative(
+        $("#future-operasi-narasi"),
+        result.caseId,
+        scenario
       );
       window.VSM_MAP.mount(
         $("#future-vsm-map"),

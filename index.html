@@ -119,12 +119,15 @@
         <div class="panel">
           <div class="panel-head">
             <div>
-              <h3>Proses &amp; sumber daya</h3>
-              <p class="muted" id="current-process-note"></p>
+              <h3>1. Narasi operasi &amp; sumber daya</h3>
+              <p class="muted" id="current-process-note">
+                Jelaskan dulu apa yang berulang, urutan kerja, dan berapa resource — baru dipetakan.
+              </p>
             </div>
             <span class="status-pill pending" id="current-status">Belum dijalankan</span>
           </div>
-          <div class="btn-row" style="margin-top: 0.25rem">
+          <div id="current-operasi-narasi"></div>
+          <div class="btn-row" style="margin-top: 1rem">
             <button type="button" class="btn btn-primary" id="btn-run-current">
               Jalankan Simulasi Current State
             </button>
@@ -138,10 +141,9 @@
         <div class="panel">
           <div class="panel-head">
             <div>
-              <h3>Peta VSM (simbol standar)</h3>
+              <h3>2. Peta VSM (simbol standar)</h3>
               <p class="muted">
-                Process box, segitiga inventory, aliran material/informasi, return resource, dan timeline VA/NVA
-                (ala Rother &amp; Shook) — angka ilustrasi.
+                Dipetakan setelah narasi di atas. Process box putih berisi CT &amp; operator — bukan kotak gelap.
               </p>
             </div>
           </div>
@@ -232,11 +234,12 @@
           <div class="panel">
             <div class="panel-head">
               <div>
-                <h3>Peta VSM future state</h3>
-                <p class="muted">Peta dengan simbol standar setelah skenario dijalankan.</p>
+                <h3>Narasi skenario &amp; peta VSM future state</h3>
+                <p class="muted">Resource &amp; urutan setelah perbaikan, lalu peta simbol standar.</p>
               </div>
             </div>
-            <div id="future-vsm-map" class="vsm-host"></div>
+            <div id="future-operasi-narasi"></div>
+            <div id="future-vsm-map" class="vsm-host" style="margin-top: 1rem"></div>
           </div>
 
           <div class="panel">

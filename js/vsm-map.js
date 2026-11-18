@@ -1,10 +1,16 @@
 /**
  * Peta VSM standar (simbol ala Rother & Shook) — SVG client-side.
- * Process box, inventory triangle, timeline VA/NVA, info flow, return loop.
+ * Fill/stroke memakai atribut inline agar tidak gelap di browser tertentu.
  */
 window.VSM_MAP = (() => {
-  const fNum = (n, d = 1) =>
-    window.VSM_DATA.formatNum(n, d);
+  const INK = "#1c2421";
+  const PAPER = "#ffffff";
+  const MUTED = "#5c6b73";
+  const STEEL = "#3d5a73";
+  const CLAY = "#8b4513";
+  const TEAL = "#0f6b5c";
+
+  const fNum = (n, d = 1) => window.VSM_DATA.formatNum(n, d);
 
   function esc(s) {
     return String(s)
@@ -14,17 +20,115 @@ window.VSM_MAP = (() => {
       .replace(/"/g, "&quot;");
   }
 
+  /** Narasi operasi + tabel resource — ditampilkan SEBELUM peta */
+  function narrativeHtml(caseId, scenario) {
+    if (caseId === "insitu") return narrativeInsitu(scenario);
+    return narrativePrecast(scenario);
+  }
+
+  function narrativeInsitu(scenario) {
+    const R = scenario.resources;
+    const CT = scenario.cycleTimeJam;
+    const W = scenario.waitingJam;
+    const zona = window.VSM_DATA.cases.insitu.zona;
+    const steps = [
+      `Fabrikasi sangkar di yard (CT ≈ ${CT.rakit} jam)`,
+      `Angkut & setel sangkar, pasang bekisting (CT ≈ ${CT.setelBekisting} jam; butuh crane)`,
+      `Inspeksi / izin cor (CT ≈ ${CT.inspeksi} jam; tunggu tipikal ≈ ${W.inspeksi} jam)`,
+      `Pengecoran (CT ≈ ${CT.cor} jam; tunggu beton tipikal ≈ ${W.beton} jam)`,
+      `Curing singkat, bongkar bekisting, pindah set ke kolom berikutnya (CT ≈ ${CT.bongkar} jam)`,
+    ];
+    const resources = [
+      { nama: "Set bekisting", jumlah: R.bekisting, peran: "Kendala utama ukuran zona; berputar antar kolom" },
+      { nama: "Crane", jumlah: R.crane, peran: "Setel sangkar & bongkar (resource bersama)" },
+      { nama: "Kru besi", jumlah: R.kruBesi, peran: "Rakit sangkar di yard" },
+      { nama: "Kru bekisting", jumlah: R.kruBekisting, peran: "Pasang & bongkar bekisting" },
+      { nama: "Pompa / truk mixer", jumlah: R.pompa, peran: "Pengecoran; sering jadi sumber tunggu" },
+    ];
+    return `
+      <div class="narasi-blok">
+        <p class="narasi-lead">
+          <strong>Unit aliran:</strong> satu kolom beton bertulang.
+          <strong>Zona contoh:</strong> ${zona} kolom (biasanya = jumlah set bekisting).
+          Produk diam di lokasi; kru, bekisting, crane, dan pompa yang berpindah dari kolom ke kolom.
+          Ini operasi berulang: urutan proses relatif tetap, ada WIP/antrean, dan takt zona dapat didefinisikan.
+        </p>
+        <h4>Urutan proses (narasi)</h4>
+        <ol class="narasi-steps">${steps.map((s) => `<li>${esc(s)}</li>`).join("")}</ol>
+        <h4>Kebutuhan sumber daya (jumlah ilustrasi)</h4>
+        ${resourceTable(resources)}
+        <p class="muted narasi-foot">
+          Setelah sumber daya dan urutan jelas, aliran digambar sebagai peta VSM di bawah
+          (process box, segitiga WIP, timeline VA/NVA).
+        </p>
+      </div>`;
+  }
+
+  function narrativePrecast(scenario) {
+    const crews = scenario.crews;
+    const forms = scenario.forms;
+    const steps = [
+      "Batch & mix-and-pour ke dalam form (butuh kru, form, posisi set, batch)",
+      "Initial set pada posisi set (form masih terisi)",
+      "Pull forms — kru melepas form dari elemen",
+      "Load ke curing tunnel (crane + posisi cure), steam cure",
+      "Unload dari tunnel (crane + truk), pindah ke storage; form dibersihkan dan kembali ke antrean",
+    ];
+    const resources = [
+      { nama: "Kru (crew)", jumlah: crews, peran: "Mix/pour, pull forms, clean form (prioritas berurutan)" },
+      { nama: "Form", jumlah: forms, peran: "Cetakan elemen; sering menjadi bottleneck jika sedikit" },
+      { nama: "Posisi set", jumlah: 3, peran: "Tempat initial set (tetap di model Halpin)" },
+      { nama: "Posisi curing", jumlah: 8, peran: "Kapasitas tunnel curing" },
+      { nama: "Crane", jumlah: 1, peran: "Load/unload tunnel (resource bersama)" },
+      { nama: "Truk", jumlah: 4, peran: "Pindah elemen ke storage" },
+    ];
+    return `
+      <div class="narasi-blok">
+        <p class="narasi-lead">
+          <strong>Unit aliran:</strong> elemen panel precast (kuantitas per form ≈ 10 elemen).
+          Operasi di pabrik mendekati manufaktur: elemen bergerak melalui stasiun tetap.
+          Variabel yang dikontrol manajer: <strong>${crews} kru</strong> dan <strong>${forms} form</strong>
+          (Halpin Ch.14.3). Sumber daya lain dianggap tetap.
+        </p>
+        <h4>Urutan proses (narasi)</h4>
+        <ol class="narasi-steps">${steps.map((s) => `<li>${esc(s)}</li>`).join("")}</ol>
+        <h4>Kebutuhan sumber daya (jumlah ilustrasi / Halpin)</h4>
+        ${resourceTable(resources)}
+        <p class="muted narasi-foot">
+          Dengan 2 form, output tetap ~7,98 elemen/jam berapa pun jumlah kru — sistem terkendala form.
+          Peta VSM di bawah menampilkan stasiun, WIP, dan return form.
+        </p>
+      </div>`;
+  }
+
+  function resourceTable(rows) {
+    return `
+      <div class="table-wrap">
+        <table class="resource-table">
+          <thead>
+            <tr><th>Sumber daya</th><th>Jumlah</th><th>Peran dalam aliran</th></tr>
+          </thead>
+          <tbody>
+            ${rows
+              .map(
+                (r) => `<tr>
+                <td>${esc(r.nama)}</td>
+                <td class="num">${esc(String(r.jumlah))}</td>
+                <td>${esc(r.peran)}</td>
+              </tr>`
+              )
+              .join("")}
+          </tbody>
+        </table>
+      </div>`;
+  }
+
   function buildInsituMap(scenario, metrics) {
     const CT = scenario.cycleTimeJam;
     const W = scenario.waitingJam;
     const R = scenario.resources;
     const steps = [
-      {
-        name: "Rakit sangkar",
-        ct: CT.rakit,
-        op: R.kruBesi,
-        note: "Yard",
-      },
+      { name: "Rakit sangkar", ct: CT.rakit, op: R.kruBesi, note: "Yard" },
       {
         name: "Setel + bekisting",
         ct: CT.setelBekisting,
@@ -43,48 +147,23 @@ window.VSM_MAP = (() => {
         op: R.pompa,
         note: scenario.corBerkelompok ? "zona" : "per kolom",
       },
-      {
-        name: "Bongkar / pindah",
-        ct: CT.bongkar,
-        op: R.kruBekisting,
-        note: "loop set",
-      },
+      { name: "Bongkar / pindah", ct: CT.bongkar, op: R.kruBekisting, note: "loop set" },
     ];
-
     const inventories = [
       {
         label: "WIP sangkar",
-        qty: scenario.pullFabrikasi
-          ? scenario.wipSangkarMax || 4
-          : "menumpuk",
+        qty: scenario.pullFabrikasi ? scenario.wipSangkarMax || 4 : "menumpuk",
         wait: scenario.pullFabrikasi ? "≤1 zona" : "push",
       },
-      {
-        label: "Siap inspeksi",
-        qty: "1–2",
-        wait: `${fNum(W.inspeksi, 1)} jam`,
-      },
-      {
-        label: "Siap cor",
-        qty: "1–3",
-        wait: `${fNum(W.beton, 1)} jam`,
-      },
-      {
-        label: "Curing",
-        qty: R.bekisting,
-        wait: "sebelum bongkar",
-      },
+      { label: "Siap inspeksi", qty: "1–2", wait: `${fNum(W.inspeksi, 1)} jam` },
+      { label: "Siap cor", qty: "1–3", wait: `${fNum(W.beton, 1)} jam` },
+      { label: "Curing", qty: R.bekisting, wait: "sebelum bongkar" },
     ];
-
     const processTime = steps.reduce((s, p) => s + p.ct, 0);
     const leadTime =
-      metrics?.leadTime ??
-      processTime + W.inspeksi + W.beton + W.crane * 0.5;
-    const vaRatio = processTime / Math.max(leadTime, processTime);
-
+      metrics?.leadTime ?? processTime + W.inspeksi + W.beton + W.crane * 0.5;
     return {
       title: scenario.nama || "Current State",
-      kind: "insitu",
       supplier: "Yard tulangan &\nready-mix",
       customer: "Zona atas\n(balok–pelat)",
       steps,
@@ -100,7 +179,7 @@ window.VSM_MAP = (() => {
       },
       processTime,
       leadTime,
-      vaRatio,
+      vaRatio: processTime / Math.max(leadTime, processTime),
       taktNote: "Takt zona ditentukan set bekisting / laju cor",
     };
   }
@@ -122,22 +201,29 @@ window.VSM_MAP = (() => {
       { name: "Initial set", ct: toH(act.initialSet), op: 0, note: "3 posisi" },
       { name: "Pull forms", ct: toH(act.pullForms), op: crews, note: "prioritas 2" },
       { name: "Steam cure", ct: toH(act.steamCure), op: 0, note: "tunnel" },
-      { name: "Unload + clean", ct: toH(act.unloadTunnel + act.cleanForm), op: crews, note: "crane" },
+      {
+        name: "Unload + clean",
+        ct: toH(act.unloadTunnel + act.cleanForm),
+        op: crews,
+        note: "crane",
+      },
     ];
     const delays = tables?.formDelays?.[crews]?.[forms] || [0, 0, 0];
     const waitCure = tables?.waitCurePct?.[crews]?.[forms] || 0;
     const inventories = [
-      { label: "Avail form", qty: forms, wait: delays[2] ? `delay mix ${delays[2]}%` : "OK" },
+      {
+        label: "Avail form",
+        qty: forms,
+        wait: delays[2] ? `delay mix ${delays[2]}%` : "OK",
+      },
       { label: "Wait pull", qty: "—", wait: delays[0] ? `${delays[0]}%` : "0%" },
       { label: "Wait cure", qty: "—", wait: `${waitCure}%` },
       { label: "Clean delay", qty: "—", wait: delays[1] ? `${delays[1]}%` : "0%" },
     ];
     const processTime = steps.reduce((s, p) => s + p.ct, 0);
     const leadTime = metrics?.leadTime ?? processTime + 280 / 60;
-    const vaRatio = processTime / Math.max(leadTime, processTime);
     return {
       title: scenario.nama || "Current State",
-      kind: "precast",
       supplier: "Batch plant\n& bahan",
       customer: "Storage /\nproyek",
       steps,
@@ -153,39 +239,32 @@ window.VSM_MAP = (() => {
       },
       processTime,
       leadTime,
-      vaRatio,
+      vaRatio: processTime / Math.max(leadTime, processTime),
       taktNote: `Produktivitas acuan: ${fNum(metrics?.produktivitasPerJam ?? tables?.productivity?.[crews]?.[forms] ?? 0, 2)} elemen/jam`,
     };
   }
 
   function renderSvg(model) {
     const n = model.steps.length;
-    const boxW = 112;
-    const boxH = 88;
+    const boxW = 118;
+    const boxH = 92;
     const gap = 78;
     const startX = 130;
     const boxY = 118;
     const width = startX + n * boxW + (n - 1) * gap + 130;
-    const height = 340;
-
+    const height = 350;
     const boxX = (i) => startX + i * (boxW + gap);
     const boxCx = (i) => boxX(i) + boxW / 2;
 
-    let svg = `<svg class="vsm-svg" viewBox="0 0 ${width} ${height}" role="img" aria-label="Peta value stream ${esc(model.title)}">`;
+    let svg = `<svg xmlns="http://www.w3.org/2000/svg" class="vsm-svg" viewBox="0 0 ${width} ${height}" role="img" aria-label="Peta value stream ${esc(model.title)}">`;
+    svg += `<rect x="0" y="0" width="${width}" height="${height}" fill="#fffef9"/>`;
+    svg += `<text x="16" y="22" font-family="Georgia, serif" font-size="14" font-weight="700" fill="${INK}">${esc(model.title)} · ilustrasi</text>`;
+    svg += `<text x="16" y="40" font-family="sans-serif" font-size="10" fill="${MUTED}">${esc(model.taktNote)}</text>`;
 
-    // Title
-    svg += `<text x="16" y="22" class="vsm-title">${esc(model.title)} · ilustrasi</text>`;
-    svg += `<text x="16" y="40" class="vsm-sub">${esc(model.taktNote)}</text>`;
-
-    // Supplier
     svg += factoryIcon(28, 100, model.supplier);
-    // Customer
     svg += factoryIcon(width - 100, 100, model.customer);
-
-    // Material arrow supplier → first
     svg += thickArrow(88, boxY + boxH / 2, boxX(0) - 6, boxY + boxH / 2);
 
-    // Process boxes + material arrows + inventory triangles
     model.steps.forEach((step, i) => {
       const x = boxX(i);
       svg += processBox(x, boxY, boxW, boxH, step);
@@ -199,7 +278,6 @@ window.VSM_MAP = (() => {
       }
     });
 
-    // To customer
     svg += thickArrow(
       boxX(n - 1) + boxW + 4,
       boxY + boxH / 2,
@@ -207,98 +285,92 @@ window.VSM_MAP = (() => {
       boxY + boxH / 2
     );
 
-    // Information flows (top zigzag / straight)
     model.infoFlows.forEach((flow, idx) => {
       const tx = boxCx(flow.from);
       const y = 58 + idx * 14;
-      svg += infoFlow(width - 70, 52, tx, boxY - 2, flow.label, flow.style);
+      svg += infoFlow(width - 70, 52, tx, boxY - 2, flow.label, flow.style, y);
     });
 
-    // Return loop (resources)
     if (model.returnLoop) {
       const x1 = boxCx(model.returnLoop.from);
       const x2 = boxCx(model.returnLoop.to);
       const y = boxY + boxH + 28;
-      svg += `<path d="M ${x1} ${boxY + boxH + 2} L ${x1} ${y} L ${x2} ${y} L ${x2} ${boxY + boxH + 2}" class="vsm-return" fill="none"/>`;
-      svg += `<polygon points="${x2 - 5},${boxY + boxH + 10} ${x2 + 5},${boxY + boxH + 10} ${x2},${boxY + boxH + 2}" class="vsm-return-head"/>`;
-      svg += `<text x="${(x1 + x2) / 2}" y="${y + 14}" text-anchor="middle" class="vsm-return-label">${esc(model.returnLoop.label)}</text>`;
+      svg += `<path d="M ${x1} ${boxY + boxH + 2} L ${x1} ${y} L ${x2} ${y} L ${x2} ${boxY + boxH + 2}" fill="none" stroke="${CLAY}" stroke-width="1.3" stroke-dasharray="5 3"/>`;
+      svg += `<polygon points="${x2 - 5},${boxY + boxH + 10} ${x2 + 5},${boxY + boxH + 10} ${x2},${boxY + boxH + 2}" fill="${CLAY}"/>`;
+      svg += `<text x="${(x1 + x2) / 2}" y="${y + 14}" text-anchor="middle" font-size="9" fill="${CLAY}">${esc(model.returnLoop.label)}</text>`;
     }
 
-    // Timeline VA / NVA
     const tlY = height - 48;
     const tlX0 = boxX(0);
     const tlX1 = boxX(n - 1) + boxW;
     const tlW = tlX1 - tlX0;
     const vaW = Math.max(24, tlW * model.vaRatio);
     const nvaW = tlW - vaW;
-    svg += `<text x="${tlX0}" y="${tlY - 10}" class="vsm-tl-label">Lead time ${fNum(model.leadTime, 1)} jam</text>`;
-    svg += `<text x="${tlX1}" y="${tlY - 10}" text-anchor="end" class="vsm-tl-label">VA ${fNum(model.processTime, 1)} jam · rasio ${fNum(model.vaRatio * 100, 1)}%</text>`;
-    // NVA jagged wide
-    svg += `<path d="${jaggedPath(tlX0, tlY, nvaW)}" class="vsm-nva" fill="none"/>`;
-    svg += `<line x1="${tlX0 + nvaW}" y1="${tlY}" x2="${tlX0 + nvaW + vaW}" y2="${tlY}" class="vsm-va"/>`;
-    svg += `<text x="${tlX0 + nvaW / 2}" y="${tlY + 18}" text-anchor="middle" class="vsm-tl-caption">NVA / tunggu</text>`;
-    svg += `<text x="${tlX0 + nvaW + vaW / 2}" y="${tlY + 18}" text-anchor="middle" class="vsm-tl-caption">VA</text>`;
-
+    svg += `<text x="${tlX0}" y="${tlY - 10}" font-size="10" font-weight="600" fill="${INK}">Lead time ${fNum(model.leadTime, 1)} jam</text>`;
+    svg += `<text x="${tlX1}" y="${tlY - 10}" text-anchor="end" font-size="10" font-weight="600" fill="${INK}">VA ${fNum(model.processTime, 1)} jam · rasio ${fNum(model.vaRatio * 100, 1)}%</text>`;
+    svg += `<path d="${jaggedPath(tlX0, tlY, nvaW)}" fill="none" stroke="${INK}" stroke-width="1.4"/>`;
+    svg += `<line x1="${tlX0 + nvaW}" y1="${tlY}" x2="${tlX0 + nvaW + vaW}" y2="${tlY}" stroke="${INK}" stroke-width="3"/>`;
+    svg += `<text x="${tlX0 + nvaW / 2}" y="${tlY + 18}" text-anchor="middle" font-size="9" fill="${MUTED}">NVA / tunggu</text>`;
+    svg += `<text x="${tlX0 + nvaW + vaW / 2}" y="${tlY + 18}" text-anchor="middle" font-size="9" fill="${MUTED}">VA</text>`;
     svg += `</svg>`;
     return svg;
   }
 
   function processBox(x, y, w, h, step) {
+    // Atribut fill/stroke inline — jangan andalkan CSS (bisa jadi hitam solid)
     return `
-      <g class="vsm-process">
-        <rect x="${x}" y="${y}" width="${w}" height="${h}" rx="2"/>
-        <line x1="${x}" y1="${y + 28}" x2="${x + w}" y2="${y + 28}"/>
-        <text x="${x + w / 2}" y="${y + 18}" text-anchor="middle" class="vsm-proc-name">${esc(step.name)}</text>
-        <text x="${x + 8}" y="${y + 46}" class="vsm-proc-data">CT ${fNum(step.ct, 1)} jam</text>
-        <text x="${x + 8}" y="${y + 62}" class="vsm-proc-data">Op ${step.op}</text>
-        <text x="${x + 8}" y="${y + 78}" class="vsm-proc-data">${esc(step.note)}</text>
+      <g>
+        <rect x="${x}" y="${y}" width="${w}" height="${h}" rx="2" fill="${PAPER}" stroke="${INK}" stroke-width="1.6"/>
+        <line x1="${x}" y1="${y + 28}" x2="${x + w}" y2="${y + 28}" stroke="${INK}" stroke-width="1"/>
+        <text x="${x + w / 2}" y="${y + 18}" text-anchor="middle" font-size="10" font-weight="700" fill="${INK}">${esc(step.name)}</text>
+        <text x="${x + 8}" y="${y + 46}" font-size="9" fill="${MUTED}">CT ${fNum(step.ct, 1)} jam</text>
+        <text x="${x + 8}" y="${y + 62}" font-size="9" fill="${MUTED}">Op ${step.op}</text>
+        <text x="${x + 8}" y="${y + 78}" font-size="9" fill="${MUTED}">${esc(step.note)}</text>
       </g>`;
   }
 
   function inventoryTriangle(cx, baselineY, inv) {
     const top = baselineY - 36;
     return `
-      <g class="vsm-inv">
-        <polygon points="${cx},${top} ${cx - 16},${baselineY} ${cx + 16},${baselineY}"/>
-        <text x="${cx}" y="${top - 16}" text-anchor="middle" class="vsm-inv-qty">${esc(String(inv.qty))}</text>
-        <text x="${cx}" y="${top - 4}" text-anchor="middle" class="vsm-inv-wait">${esc(inv.wait)}</text>
-        <text x="${cx}" y="${baselineY + 12}" text-anchor="middle" class="vsm-inv-label">${esc(inv.label)}</text>
+      <g>
+        <polygon points="${cx},${top} ${cx - 16},${baselineY} ${cx + 16},${baselineY}" fill="${PAPER}" stroke="${INK}" stroke-width="1.5"/>
+        <text x="${cx}" y="${top - 16}" text-anchor="middle" font-size="10" font-weight="700" fill="${INK}">${esc(String(inv.qty))}</text>
+        <text x="${cx}" y="${top - 4}" text-anchor="middle" font-size="8" fill="${MUTED}">${esc(inv.wait)}</text>
+        <text x="${cx}" y="${baselineY + 12}" text-anchor="middle" font-size="8" fill="${MUTED}">${esc(inv.label)}</text>
       </g>`;
   }
 
   function thickArrow(x1, y1, x2, y2) {
     return `
-      <line x1="${x1}" y1="${y1}" x2="${x2 - 8}" y2="${y2}" class="vsm-material"/>
-      <polygon points="${x2},${y2} ${x2 - 10},${y2 - 5} ${x2 - 10},${y2 + 5}" class="vsm-material-head"/>`;
+      <line x1="${x1}" y1="${y1}" x2="${x2 - 8}" y2="${y2}" stroke="${INK}" stroke-width="3.5"/>
+      <polygon points="${x2},${y2} ${x2 - 10},${y2 - 5} ${x2 - 10},${y2 + 5}" fill="${INK}"/>`;
   }
 
-  function infoFlow(xFrom, yFrom, xTo, yTo, label, style) {
-    const cls = style === "electronic" ? "vsm-info-e" : "vsm-info-m";
-    // simple path from customer/control area down to process
+  function infoFlow(xFrom, yFrom, xTo, yTo, label, style, labelY) {
+    const stroke = style === "electronic" ? TEAL : STEEL;
+    const y = labelY ?? yFrom;
     return `
-      <path d="M ${xFrom} ${yFrom} L ${xTo} ${yFrom} L ${xTo} ${yTo}" class="${cls}" fill="none"/>
-      <text x="${(xFrom + xTo) / 2}" y="${yFrom - 4}" text-anchor="middle" class="vsm-info-label">${esc(label)}</text>`;
+      <path d="M ${xFrom} ${yFrom} L ${xTo} ${yFrom} L ${xTo} ${yTo}" fill="none" stroke="${stroke}" stroke-width="1.2"/>
+      <text x="${(xFrom + xTo) / 2}" y="${y - 4}" text-anchor="middle" font-size="8" fill="${stroke}">${esc(label)}</text>`;
   }
 
   function factoryIcon(x, y, label) {
     const lines = String(label).split("\n");
     let t = `
-      <g class="vsm-factory" transform="translate(${x},${y})">
-        <rect x="0" y="20" width="70" height="40" rx="2"/>
-        <polygon points="0,20 20,4 40,20"/>
-        <rect x="48" y="8" width="14" height="12"/>
-        <rect x="10" y="32" width="12" height="16"/>
-        <rect x="28" y="32" width="12" height="16"/>`;
+      <g transform="translate(${x},${y})">
+        <rect x="0" y="20" width="70" height="40" rx="2" fill="${PAPER}" stroke="${INK}" stroke-width="1.2"/>
+        <polygon points="0,20 20,4 40,20" fill="${PAPER}" stroke="${INK}" stroke-width="1.2"/>
+        <rect x="48" y="8" width="14" height="12" fill="${PAPER}" stroke="${INK}" stroke-width="1.2"/>
+        <rect x="10" y="32" width="12" height="16" fill="${PAPER}" stroke="${INK}" stroke-width="1"/>
+        <rect x="28" y="32" width="12" height="16" fill="${PAPER}" stroke="${INK}" stroke-width="1"/>`;
     lines.forEach((ln, i) => {
-      t += `<text x="35" y="${72 + i * 12}" text-anchor="middle" class="vsm-factory-label">${esc(ln)}</text>`;
+      t += `<text x="35" y="${72 + i * 12}" text-anchor="middle" font-size="9" fill="${MUTED}">${esc(ln)}</text>`;
     });
-    t += `</g>`;
-    return t;
+    return t + `</g>`;
   }
 
   function jaggedPath(x, y, w) {
-    const seg = 10;
-    const n = Math.max(2, Math.floor(w / seg));
+    const n = Math.max(2, Math.floor(w / 10));
     const sw = w / n;
     let d = `M ${x} ${y}`;
     for (let i = 0; i < n; i++) {
@@ -322,6 +394,11 @@ window.VSM_MAP = (() => {
       </ul>`;
   }
 
+  function mountNarrative(container, caseId, scenario) {
+    if (!container || !scenario) return;
+    container.innerHTML = narrativeHtml(caseId, scenario);
+  }
+
   function mount(container, caseId, scenario, result) {
     if (!container || !scenario) return;
     const tables = window.VSM_DATA.cases.precast.tables;
@@ -336,5 +413,12 @@ window.VSM_MAP = (() => {
       </div>`;
   }
 
-  return { mount, buildInsituMap, buildPrecastMap, renderSvg };
+  return {
+    mount,
+    mountNarrative,
+    narrativeHtml,
+    buildInsituMap,
+    buildPrecastMap,
+    renderSvg,
+  };
 })();

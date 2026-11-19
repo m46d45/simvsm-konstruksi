@@ -17,11 +17,7 @@
     <script src="js/charts.js" defer></script>
     <script src="js/coach.js" defer></script>
     <script src="js/app.js" defer></script>
-    <!-- Vercel Web Analytics (cookie-free). Counts page loads and unique visitors after Analytics is enabled on the project and this site is deployed. -->
-    <script>
-      window.va = window.va || function () { (window.vaq = window.vaq || []).push(arguments); };
-    </script>
-    <script defer src="/_vercel/insights/script.js"></script>
+    <script src="js/visits.js" defer></script>
   </head>
   <body>
     <a class="skip-link" href="#main">Loncat ke konten</a>
@@ -491,6 +487,7 @@
     </main>
 
     <footer class="app-footer">
+      <p id="visit-count" class="visit-count" hidden></p>
       <p>
         SimVSM Konstruksi · client-side only · merujuk kerangka Abduh (18 Nov 2026) dan
         Halpin &amp; Riggs Ch.14.3 · angka ilustrasi

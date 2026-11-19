@@ -787,6 +787,11 @@ footer.app-footer {
   font-size: 0.85rem;
 }
 
+.visit-count {
+  margin: 0 0 0.35rem;
+  font-variant-numeric: tabular-nums;
+}
+
 /* Wizard Future State — 3 fase */
 .wizard-steps {
   display: flex;

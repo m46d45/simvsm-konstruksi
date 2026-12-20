@@ -31,15 +31,16 @@ window.VSM_MAP = (() => {
     const CT = window.VSM_DATA.normalizeCycleTime(scenario.cycleTimeJam);
     const W = scenario.waitingJam;
     const zona = window.VSM_DATA.cases.insitu.zona;
-    const outAktual =
-      scenario.outputAktual ??
-      window.VSM_DATA.cases.insitu.outputAktualLapangan;
-    const sumber =
-      scenario.sumberData === "lapangan"
-        ? "data lapangan zona contoh"
-        : scenario.sumberData === "lapangan+skenario"
-          ? "baseline lapangan + asumsi skenario"
-          : "parameter skenario";
+    const isCs = scenario.sumberData === "lapangan" || scenario.id === "CS";
+    const outAktual = isCs
+      ? scenario.outputAktual ??
+        window.VSM_DATA.cases.insitu.outputAktualLapangan
+      : null;
+    const sumber = isCs
+      ? "data lapangan zona contoh"
+      : scenario.sumberData === "lapangan+skenario"
+        ? "baseline lapangan + asumsi skenario"
+        : "asumsi skenario wizard";
     const steps = [
       `Fabrikasi sangkar di yard (CT ${CT.rakit} jam)`,
       `Angkut & setel sangkar (CT ${CT.setel} jam; butuh crane)`,
@@ -66,8 +67,8 @@ window.VSM_MAP = (() => {
           Produk diam di lokasi; kru, bekisting, crane, dan pompa yang berpindah.
           Sumber angka: <strong>${esc(sumber)}</strong>${
             outAktual != null
-              ? `; output aktual zona ≈ <strong>${fNum(outAktual, 1)} kolom/hari</strong>`
-              : ""
+              ? `; output aktual zona ≈ <strong>${fNum(outAktual, 1)} kolom/hari</strong> (data lapangan)`
+              : "; angka future state adalah hasil simulasi skenario, bukan output lapangan"
           }.
           Biaya operasi harian zona: <strong>${biaya}</strong>.
         </p>
@@ -106,11 +107,11 @@ window.VSM_MAP = (() => {
           <strong>Unit aliran:</strong> elemen panel precast (kuantitas per form ≈ 10 elemen).
           Operasi di pabrik mendekati manufaktur: elemen bergerak melalui stasiun tetap.
           Variabel yang dikontrol manajer: <strong>${crews} kru</strong> dan <strong>${forms} form</strong>
-          (Halpin Ch.14.3). Sumber daya lain dianggap tetap.
+          (Halpin Ch.14.3, literatur). Sumber daya lain dianggap tetap.
         </p>
         <h4>Urutan proses (narasi)</h4>
         <ol class="narasi-steps">${steps.map((s) => `<li>${esc(s)}</li>`).join("")}</ol>
-        <h4>Kebutuhan sumber daya (jumlah ilustrasi / Halpin)</h4>
+        <h4>Kebutuhan sumber daya (literatur Halpin)</h4>
         ${resourceTable(resources)}
         <p class="muted narasi-foot">
           Dengan 2 form, output tetap ~7,98 elemen/jam berapa pun jumlah kru — sistem terkendala form.
@@ -141,11 +142,17 @@ window.VSM_MAP = (() => {
       </div>`;
   }
 
+  function wipLabel(n) {
+    if (n == null || Number.isNaN(n)) return "—";
+    return fNum(n, 2);
+  }
+
   function buildInsituMap(scenario, metrics) {
     const CT = window.VSM_DATA.normalizeCycleTime(scenario.cycleTimeJam);
     const W = scenario.waitingJam;
     const R = scenario.resources;
     const merge = !!scenario.mergeSetelBekisting;
+    const w = metrics?.wipStasiun || {};
     const steps = merge
       ? [
           { name: "Rakit sangkar", ct: CT.rakit, op: R.kruBesi, note: "Yard" },
@@ -206,34 +213,38 @@ window.VSM_MAP = (() => {
       ? [
           {
             label: "WIP sangkar",
-            qty: scenario.pullFabrikasi ? scenario.wipSangkarMax || 4 : "menumpuk",
-            wait: scenario.pullFabrikasi ? "≤1 zona" : "push",
+            qty: wipLabel(w.rakit),
+            wait: scenario.pullFabrikasi ? `cap ${scenario.wipSangkarMax || R.bekisting}` : "rakit",
           },
-          { label: "Siap inspeksi", qty: "1–2", wait: `${fNum(W.inspeksi, 1)} jam` },
-          { label: "Siap cor", qty: "1–3", wait: `${fNum(W.beton, 1)} jam` },
-          { label: "Curing", qty: R.bekisting, wait: "sebelum bongkar" },
+          { label: "Siap inspeksi", qty: wipLabel(w.inspeksi), wait: `${fNum(W.inspeksi, 1)} jam` },
+          { label: "Siap cor", qty: wipLabel(w.cor), wait: `${fNum(W.beton, 1)} jam` },
+          { label: "Siap bongkar", qty: wipLabel(w.bongkar), wait: "set tertahan" },
         ]
       : [
           {
             label: "WIP sangkar",
-            qty: scenario.pullFabrikasi ? scenario.wipSangkarMax || 4 : "menumpuk",
-            wait: scenario.pullFabrikasi ? "≤1 zona" : "push",
+            qty: wipLabel(w.rakit),
+            wait: scenario.pullFabrikasi ? `cap ${scenario.wipSangkarMax || R.bekisting}` : "rakit",
           },
-          { label: "Siap bekisting", qty: "1–2", wait: "setel selesai" },
-          { label: "Siap inspeksi", qty: "1–2", wait: `${fNum(W.inspeksi, 1)} jam` },
-          { label: "Siap cor", qty: "1–3", wait: `${fNum(W.beton, 1)} jam` },
-          { label: "Curing", qty: R.bekisting, wait: "sebelum bongkar" },
+          { label: "Siap bekisting", qty: wipLabel((w.setel || 0) + (w.bekisting || 0)), wait: "setel/pasang" },
+          { label: "Siap inspeksi", qty: wipLabel(w.inspeksi), wait: `${fNum(W.inspeksi, 1)} jam` },
+          { label: "Siap cor", qty: wipLabel(w.cor), wait: `${fNum(W.beton, 1)} jam` },
+          { label: "Siap bongkar", qty: wipLabel(w.bongkar), wait: "set tertahan" },
         ];
-    const processTime = merge
-      ? CT.rakit + (CT.setel + CT.bekisting) * 0.92 + CT.inspeksi + CT.cor + CT.bongkar
-      : window.VSM_DATA.processTimeJam(CT);
+    const processTime =
+      metrics?.processTime ??
+      (merge
+        ? CT.rakit + (CT.setel + CT.bekisting) * 0.92 + CT.inspeksi + CT.cor + CT.bongkar
+        : window.VSM_DATA.processTimeJam(CT));
     const leadTime =
       metrics?.leadTime ?? processTime + W.inspeksi + W.beton + W.crane * 0.5;
-    const outAktual =
-      scenario.outputAktual ??
-      window.VSM_DATA.cases.insitu.outputAktualLapangan;
-    const sumber =
-      scenario.sumberData === "lapangan" ? "data lapangan" : "skenario";
+    const isCs = scenario.sumberData === "lapangan" || scenario.id === "CS";
+    const outAktual = isCs
+      ? scenario.outputAktual ??
+        window.VSM_DATA.cases.insitu.outputAktualLapangan
+      : null;
+    const sumber = isCs ? "data lapangan" : "asumsi skenario";
+    const taktJam = metrics?.taktJam ?? window.VSM_DATA.cases.insitu.taktJam;
     const lastIdx = steps.length - 1;
     const installIdx = merge ? 1 : 2;
     return {
@@ -253,23 +264,42 @@ window.VSM_MAP = (() => {
       },
       processTime,
       leadTime,
-      vaRatio: processTime / Math.max(leadTime, processTime),
+      vaRatio:
+        metrics?.vaRatio ?? processTime / Math.max(leadTime, processTime),
+      timeline: steps.map((s, i) => ({
+        name: s.name,
+        va: s.ct,
+        nva:
+          i === 0
+            ? 0
+            : inventories[i - 1]
+              ? parseWaitHours(inventories[i - 1].wait)
+              : 0,
+      })),
       taktNote:
         outAktual != null
-          ? `Sumber: ${sumber} · output aktual ≈ ${fNum(outAktual, 1)} kolom/hari · takt zona ≈ set bekisting / laju cor`
-          : "Takt zona ditentukan set bekisting / laju cor",
+          ? `Sumber: ${sumber} · output aktual ≈ ${fNum(outAktual, 1)} kolom/hari · takt ${fNum(taktJam, 1)} jam/kolom`
+          : `Sumber: ${sumber} · takt ${fNum(taktJam, 1)} jam/kolom · tanpa kartu output lapangan`,
     };
   }
 
-  function buildPrecastMap(scenario, metrics, tables) {
+  function parseWaitHours(wait) {
+    const m = String(wait || "").match(/([0-9]+(?:[.,][0-9]+)?)/);
+    if (!m) return 0;
+    return Number(m[1].replace(",", "."));
+  }
+
+  function buildPrecastMap(scenario, metrics, tables, detail) {
     const crews = scenario.crews;
     const forms = scenario.forms;
-    const act = tables?.activityMin || {
+    const act = detail?.activityMin || tables?.activityMin || {
       mixPour: 30,
       initialSet: 50,
       pullForms: 20,
+      loadTunnel: 15,
       steamCure: 120,
       unloadTunnel: 15,
+      moveStorage: 25,
       cleanForm: 45,
     };
     const toH = (m) => m / 60;
@@ -277,28 +307,59 @@ window.VSM_MAP = (() => {
       { name: "Mix & pour", ct: toH(act.mixPour), op: crews, note: `${forms} form` },
       { name: "Initial set", ct: toH(act.initialSet), op: 0, note: "3 posisi" },
       { name: "Pull forms", ct: toH(act.pullForms), op: crews, note: "prioritas 2" },
-      { name: "Steam cure", ct: toH(act.steamCure), op: 0, note: "tunnel" },
       {
-        name: "Unload + clean",
-        ct: toH(act.unloadTunnel + act.cleanForm),
+        name: "Load + cure",
+        ct: toH((act.loadTunnel || 15) + act.steamCure),
+        op: 0,
+        note: "tunnel",
+      },
+      {
+        name: "Unload + pindah",
+        ct: toH(act.unloadTunnel + (act.moveStorage || 25)),
         op: crews,
         note: "crane",
       },
     ];
-    const delays = tables?.formDelays?.[crews]?.[forms] || [0, 0, 0];
-    const waitCure = tables?.waitCurePct?.[crews]?.[forms] || 0;
+    const delays =
+      detail?.formDelay || tables?.formDelays?.[crews]?.[forms] || [0, 0, 0];
+    const waitCure =
+      detail?.waitCure ?? tables?.waitCurePct?.[crews]?.[forms] ?? 0;
+    const w = metrics?.wipStasiun || {};
     const inventories = [
       {
-        label: "Avail form",
-        qty: forms,
-        wait: delays[2] ? `delay mix ${delays[2]}%` : "OK",
+        label: "WIP pour/set",
+        qty: wipLabel((w.pour || 0) + (w.set || 0)),
+        wait: delays[2] ? `delay mix ${fNum(delays[2], 1)}%` : "OK",
       },
-      { label: "Wait pull", qty: "—", wait: delays[0] ? `${delays[0]}%` : "0%" },
-      { label: "Wait cure", qty: "—", wait: `${waitCure}%` },
-      { label: "Clean delay", qty: "—", wait: delays[1] ? `${delays[1]}%` : "0%" },
+      {
+        label: "WIP pull",
+        qty: wipLabel(w.pull),
+        wait: `${fNum(delays[0] || 0, 1)}%`,
+      },
+      {
+        label: "WIP cure",
+        qty: wipLabel(w.cure),
+        wait: `${fNum(waitCure || 0, 1)}%`,
+      },
+      {
+        label: "WIP clean",
+        qty: wipLabel(w.clean),
+        wait: `${fNum(delays[1] || 0, 1)}%`,
+      },
     ];
-    const processTime = steps.reduce((s, p) => s + p.ct, 0);
+    const processTime =
+      metrics?.processTime ??
+      toH(
+        act.mixPour +
+          act.initialSet +
+          act.pullForms +
+          (act.loadTunnel || 15) +
+          act.steamCure +
+          act.unloadTunnel +
+          (act.moveStorage || 25)
+      );
     const leadTime = metrics?.leadTime ?? processTime + 280 / 60;
+    const taktJam = metrics?.taktJam ?? 1 / (tables?.productivity?.[crews]?.[forms] || 7.98);
     return {
       title: scenario.nama || "Current State",
       supplier: "Batch plant\n& bahan",
@@ -312,12 +373,14 @@ window.VSM_MAP = (() => {
       returnLoop: {
         from: 4,
         to: 0,
-        label: `Return form (${forms} unit)`,
+        label: `Return + clean form (${forms} unit)`,
       },
       processTime,
       leadTime,
-      vaRatio: processTime / Math.max(leadTime, processTime),
-      taktNote: `Produktivitas acuan: ${fNum(metrics?.produktivitasPerJam ?? tables?.productivity?.[crews]?.[forms] ?? 0, 2)} elemen/jam`,
+      vaRatio:
+        metrics?.vaRatio ?? processTime / Math.max(leadTime, processTime),
+      timeline: steps.map((s) => ({ name: s.name, va: s.ct, nva: 0 })),
+      taktNote: `Literatur Halpin · ${fNum(metrics?.produktivitasPerJam ?? tables?.productivity?.[crews]?.[forms] ?? 0, 2)} elemen/jam · takt ${fNum(taktJam * 60, 1)} menit/elemen`,
     };
   }
 
@@ -327,19 +390,19 @@ window.VSM_MAP = (() => {
     const boxH = 92;
     const gap = model.steps.length >= 6 ? 64 : 78;
     const startX = 130;
-    const boxY = 118;
+    const boxY = 168;
     const width = startX + n * boxW + (n - 1) * gap + 130;
-    const height = 350;
+    const height = 430;
     const boxX = (i) => startX + i * (boxW + gap);
     const boxCx = (i) => boxX(i) + boxW / 2;
 
     let svg = `<svg xmlns="http://www.w3.org/2000/svg" class="vsm-svg" viewBox="0 0 ${width} ${height}" role="img" aria-label="Peta value stream ${esc(model.title)}">`;
     svg += `<rect x="0" y="0" width="${width}" height="${height}" fill="#fffef9"/>`;
-    svg += `<text x="16" y="22" font-family="Georgia, serif" font-size="14" font-weight="700" fill="${INK}">${esc(model.title)} · ilustrasi</text>`;
+    svg += `<text x="16" y="22" font-family="Georgia, serif" font-size="14" font-weight="700" fill="${INK}">${esc(model.title)}</text>`;
     svg += `<text x="16" y="40" font-family="sans-serif" font-size="10" fill="${MUTED}">${esc(model.taktNote)}</text>`;
 
-    svg += factoryIcon(28, 100, model.supplier);
-    svg += factoryIcon(width - 100, 100, model.customer);
+    svg += factoryIcon(28, boxY - 18, model.supplier);
+    svg += factoryIcon(width - 100, boxY - 18, model.customer);
     svg += thickArrow(88, boxY + boxH / 2, boxX(0) - 6, boxY + boxH / 2);
 
     model.steps.forEach((step, i) => {
@@ -364,8 +427,8 @@ window.VSM_MAP = (() => {
 
     model.infoFlows.forEach((flow, idx) => {
       const tx = boxCx(flow.from);
-      const y = 58 + idx * 14;
-      svg += infoFlow(width - 70, 52, tx, boxY - 2, flow.label, flow.style, y);
+      const y = 62 + idx * 16;
+      svg += infoFlow(width - 78, y, tx, boxY - 52, flow.label, flow.style, y);
     });
 
     if (model.returnLoop) {
@@ -377,20 +440,43 @@ window.VSM_MAP = (() => {
       svg += `<text x="${(x1 + x2) / 2}" y="${y + 14}" text-anchor="middle" font-size="9" fill="${CLAY}">${esc(model.returnLoop.label)}</text>`;
     }
 
-    const tlY = height - 48;
+    const tlY = height - 52;
     const tlX0 = boxX(0);
     const tlX1 = boxX(n - 1) + boxW;
     const tlW = tlX1 - tlX0;
-    const vaW = Math.max(24, tlW * model.vaRatio);
-    const nvaW = tlW - vaW;
-    svg += `<text x="${tlX0}" y="${tlY - 10}" font-size="10" font-weight="600" fill="${INK}">Lead time ${fNum(model.leadTime, 1)} jam</text>`;
-    svg += `<text x="${tlX1}" y="${tlY - 10}" text-anchor="end" font-size="10" font-weight="600" fill="${INK}">VA ${fNum(model.processTime, 1)} jam · rasio ${fNum(model.vaRatio * 100, 1)}%</text>`;
-    svg += `<path d="${jaggedPath(tlX0, tlY, nvaW)}" fill="none" stroke="${INK}" stroke-width="1.4"/>`;
-    svg += `<line x1="${tlX0 + nvaW}" y1="${tlY}" x2="${tlX0 + nvaW + vaW}" y2="${tlY}" stroke="${INK}" stroke-width="3"/>`;
-    svg += `<text x="${tlX0 + nvaW / 2}" y="${tlY + 18}" text-anchor="middle" font-size="9" fill="${MUTED}">NVA / tunggu</text>`;
-    svg += `<text x="${tlX0 + nvaW + vaW / 2}" y="${tlY + 18}" text-anchor="middle" font-size="9" fill="${MUTED}">VA</text>`;
+    svg += `<text x="${tlX0}" y="${tlY - 12}" font-size="10" font-weight="600" fill="${INK}">Lead time ${fNum(model.leadTime, 1)} jam</text>`;
+    svg += `<text x="${tlX1}" y="${tlY - 12}" text-anchor="end" font-size="10" font-weight="600" fill="${INK}">VA ${fNum(model.processTime, 1)} jam · rasio ${fNum(model.vaRatio * 100, 1)}%</text>`;
+    svg += staircaseTimeline(model, tlX0, tlY, tlW);
     svg += `</svg>`;
     return svg;
+  }
+
+  function staircaseTimeline(model, x0, y, width) {
+    const steps = model.steps || [];
+    const nvaTotal = Math.max(0, model.leadTime - model.processTime);
+    const weights = steps.map((s, i) => {
+      const wait = model.inventories[i - 1]
+        ? parseWaitHours(model.inventories[i - 1].wait)
+        : 0;
+      return { va: Math.max(0.05, s.ct), nva: i === 0 ? 0 : Math.max(wait, nvaTotal / Math.max(steps.length, 1)) };
+    });
+    const total = weights.reduce((s, w) => s + w.va + w.nva, 0) || 1;
+    let x = x0;
+    let out = "";
+    weights.forEach((w) => {
+      const nvaW = (w.nva / total) * width;
+      const vaW = (w.va / total) * width;
+      if (nvaW > 1) {
+        out += `<path d="${jaggedPath(x, y, nvaW)}" fill="none" stroke="${INK}" stroke-width="1.4"/>`;
+        x += nvaW;
+      }
+      if (vaW > 1) {
+        out += `<line x1="${x}" y1="${y}" x2="${x + vaW}" y2="${y}" stroke="${INK}" stroke-width="3"/>`;
+        x += vaW;
+      }
+    });
+    out += `<text x="${x0}" y="${y + 16}" font-size="9" fill="${MUTED}">Tangga VA/NVA per proses (Rother &amp; Shook)</text>`;
+    return out;
   }
 
   function processBox(x, y, w, h, step) {
@@ -426,9 +512,16 @@ window.VSM_MAP = (() => {
   function infoFlow(xFrom, yFrom, xTo, yTo, label, style, labelY) {
     const stroke = style === "electronic" ? TEAL : STEEL;
     const y = labelY ?? yFrom;
+    let path;
+    if (style === "electronic") {
+      path = `<path d="M ${xFrom} ${yFrom} L ${xTo} ${yFrom} L ${xTo} ${yTo}" fill="none" stroke="${stroke}" stroke-width="1.2"/>`;
+    } else {
+      const midX = (xFrom + xTo) / 2;
+      path = `<path d="M ${xFrom} ${yFrom} L ${midX} ${yFrom - 6} L ${midX} ${yFrom + 6} L ${xTo} ${yFrom} L ${xTo} ${yTo}" fill="none" stroke="${stroke}" stroke-width="1.2"/>`;
+    }
     return `
-      <path d="M ${xFrom} ${yFrom} L ${xTo} ${yFrom} L ${xTo} ${yTo}" fill="none" stroke="${stroke}" stroke-width="1.2"/>
-      <text x="${(xFrom + xTo) / 2}" y="${y - 4}" text-anchor="middle" font-size="8" fill="${stroke}">${esc(label)}</text>`;
+      ${path}
+      <text x="${xFrom - 6}" y="${y - 4}" text-anchor="end" font-size="8" fill="${stroke}">${esc(label)}</text>`;
   }
 
   function factoryIcon(x, y, label) {
@@ -465,7 +558,8 @@ window.VSM_MAP = (() => {
         <li><span class="lg-box"></span> Process box (CT, operator)</li>
         <li><span class="lg-tri"></span> Inventory / WIP</li>
         <li><span class="lg-mat"></span> Aliran material</li>
-        <li><span class="lg-info"></span> Aliran informasi</li>
+        <li><span class="lg-info"></span> Informasi manual (zigzag)</li>
+        <li><span class="lg-info-e"></span> Informasi elektronik (lurus)</li>
         <li><span class="lg-ret"></span> Return resource</li>
         <li><span class="lg-tl"></span> Timeline NVA | VA</li>
       </ul>`;
@@ -481,7 +575,7 @@ window.VSM_MAP = (() => {
     const tables = window.VSM_DATA.cases.precast.tables;
     const model =
       caseId === "precast"
-        ? buildPrecastMap(scenario, result?.metrics, tables)
+        ? buildPrecastMap(scenario, result?.metrics, tables, result?.detail)
         : buildInsituMap(scenario, result?.metrics);
     container.innerHTML = `
       <div class="vsm-map-wrap">
@@ -497,5 +591,6 @@ window.VSM_MAP = (() => {
     buildInsituMap,
     buildPrecastMap,
     renderSvg,
+    staircaseTimeline,
   };
 })();

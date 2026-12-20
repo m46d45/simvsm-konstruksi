@@ -5,7 +5,7 @@ Aplikasi web **static (client-side only)** untuk bahan ajar Value Stream Mapping
 1. **Kolom beton in-situ** — produk diam, sumber daya bergerak (bekisting, crane, kru, pompa).
 2. **Plant precast panel** — berdasarkan sensitivitas Halpin & Riggs Chapter 14.3 (jumlah kru dan form).
 
-Semua angka bersifat **contoh / ilustrasi** sampai diganti data lapangan. Antarmuka berbahasa Indonesia.
+Status angka: **in-situ current state = data lapangan zona contoh** (dikalibrasi ke 0,8 kolom/hari); **precast = literatur Halpin**; **future state = asumsi skenario**. Antarmuka berbahasa Indonesia.
 
 ## Cara menjalankan
 
@@ -17,6 +17,12 @@ python3 -m http.server 8765 --bind 127.0.0.1
 
 # atau Node
 npx --yes serve -l 8765
+```
+
+Uji otomatis (tanpa dependensi tambahan):
+
+```bash
+npm test
 ```
 
 Buka `http://127.0.0.1:8765` di browser.
@@ -64,5 +70,6 @@ Buka `http://127.0.0.1:8765` di browser.
 
 - Tanpa backend, API, autentikasi, atau database.
 - Chart.js dimuat dari CDN.
-- Simulasi in-situ: discrete-event deterministik (seed tetap).
-- Simulasi precast: memakai tabel respons Halpin (produktivitas, idle kru/crane, delay form/curing) plus deret waktu sintetis untuk grafik.
+- Simulasi in-situ: DES seed 42, warm-up 80 jam, horizon 800 jam, kalibrasi output lapangan.
+- Simulasi precast: tabel Halpin 14.4–14.8; WIP = TH × LT (elemen); deret waktu deterministik.
+- Amortisasi investasi: 60 hari untuk kedua kasus.

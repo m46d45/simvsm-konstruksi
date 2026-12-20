@@ -133,7 +133,9 @@
     const note = $("#current-process-note");
     if (note) {
       note.textContent =
-        "Baca narasi dan tabel resource di bawah, lalu lihat peta VSM. Semua angka bersifat ilustrasi.";
+        state.caseId === "insitu"
+          ? "Baca narasi dan tabel resource, lalu peta VSM. Current state in-situ memakai data lapangan zona contoh; model dikalibrasi ke output 0,8 kolom/hari."
+          : "Baca narasi dan tabel resource, lalu peta VSM. Precast memakai tabel literatur Halpin & Riggs Ch.14.3.";
     }
 
     const hasRun = !!state.runs[state.caseId].CS;
@@ -200,7 +202,12 @@
       {
         label: "WIP total rata-rata",
         value: f(m.wipRata, 2),
-        unit: "unit",
+        unit: m.satuanWip || (isPrecast ? "elemen" : "kolom"),
+      },
+      {
+        label: "Takt time",
+        value: isPrecast ? f((m.taktJam || 0) * 60, 1) : f(m.taktJam, 1),
+        unit: isPrecast ? "menit/elemen" : "jam/kolom",
       },
       {
         label: "Utilisasi bottleneck",
@@ -231,14 +238,12 @@
     ];
 
     if (!isPrecast) {
-      const outLap =
-        result.detail?.outputAktual ??
-        window.VSM_DATA.cases.insitu.outputAktualLapangan;
-      if (outLap != null) {
+      const outLap = result.detail?.outputAktual;
+      if (outLap != null && result.scenarioId === "CS") {
         items.push({
           label: "Output aktual lapangan",
           value: f(outLap, 1),
-          unit: "kolom/hari",
+          unit: "kolom/hari · data lapangan",
         });
       }
       items.push({
@@ -265,10 +270,11 @@
         { label: "Utilisasi form", value: f(u.form, 1), unit: "%" },
         { label: "Utilisasi kru", value: f(u.kru, 1), unit: "%" },
         { label: "Utilisasi crane", value: f(u.crane, 1), unit: "%" },
-        { label: "WIP pour/set", value: f(w.pour, 2), unit: "unit rata" },
-        { label: "WIP pull", value: f(w.pull, 2), unit: "unit rata" },
-        { label: "WIP curing", value: f(w.cure, 2), unit: "unit rata" },
-        { label: "WIP clean/return", value: f(w.clean, 2), unit: "unit rata" }
+        { label: "WIP pour", value: f(w.pour, 2), unit: "elemen rata" },
+        { label: "WIP set", value: f(w.set, 2), unit: "elemen rata" },
+        { label: "WIP pull", value: f(w.pull, 2), unit: "elemen rata" },
+        { label: "WIP curing", value: f(w.cure, 2), unit: "elemen rata" },
+        { label: "WIP clean/return", value: f(w.clean, 2), unit: "elemen rata" }
       );
     } else {
       items.push(
@@ -292,11 +298,6 @@
     return cardsHtml(items);
   }
 
-  /** @deprecated alias — diganti system + resource */
-  function metricCards(result) {
-    return metricCardsSystem(result);
-  }
-
   function showRunResults(prefix, result) {
     const box = $(`#${prefix}-results`);
     box.classList.remove("hidden");
@@ -313,7 +314,7 @@
         note.textContent =
           result.caseId === "precast"
             ? `Kombinasi ${result.detail.crews} kru / ${result.detail.forms} form · output ${window.VSM_DATA.formatNum(result.metrics.produktivitasPerJam, 2)} elemen/jam`
-            : `Horizon ${result.metrics.horizonJam} jam simulasi · ${result.metrics.completed} kolom selesai`;
+            : `Warm-up ${result.metrics.warmupJam} jam + ukur ${result.metrics.horizonJam - result.metrics.warmupJam} jam · ${result.metrics.completed} kolom selesai · kalibrasi ${window.VSM_DATA.formatNum(result.metrics.kalibrasiJam, 1)} jam`;
       }
     }
     if (prefix === "future") {
@@ -420,6 +421,22 @@
       if (!n.length) {
         window.alert("Grafik future belum siap. Tetapkan skenario dulu.");
       }
+      return;
+    }
+    if (kind === "png-vsm-current") {
+      const ok = window.VSM_COACH.exportVsmPng(
+        "current-vsm-map",
+        `simvsm-${state.caseId}-cs-peta.png`
+      );
+      if (!ok) window.alert("Peta VSM belum siap.");
+      return;
+    }
+    if (kind === "png-vsm-future") {
+      const ok = window.VSM_COACH.exportVsmPng(
+        "future-vsm-map",
+        `simvsm-${state.caseId}-fs-peta.png`
+      );
+      if (!ok) window.alert("Peta VSM future belum siap.");
       return;
     }
     if (kind === "png-compare") {
@@ -715,8 +732,11 @@
       const selected = draft.resources[focusKey];
       const selectedIndex = values.findIndex((v) => v === selected);
       $("#wizard-sens-title").textContent = `Sensitivitas: ${meta.label}`;
-      $("#wizard-sens-note").textContent =
-        `Geser nilai ${meta.label}. Batang teal + outline amber = pilihan saat ini (${selected}). Throughput naik idealnya diikuti lead time yang terkendali.`;
+      const flat =
+        prod.length > 1 && Math.max(...prod) - Math.min(...prod) < 0.03;
+      $("#wizard-sens-note").textContent = flat
+        ? `Geser nilai ${meta.label}. Throughput hampir datar karena pembatas laju saat ini ada di resource lain (biasanya bekisting/form). Biaya tetap berubah bila jumlah resource dikurangi atau ditambah.`
+        : `Geser nilai ${meta.label}. Batang teal + outline amber = pilihan saat ini (${selected}). Throughput naik idealnya diikuti lead time yang terkendali.`;
       window.VSM_CHARTS.renderSensitivityChart("wizard-sens-chart", {
         labels,
         prod,
@@ -765,7 +785,7 @@
 
       $("#wizard-sens-title").textContent = "Sensitivitas kebijakan";
       $("#wizard-sens-note").textContent =
-        "Bandingkan tiap tuas kebijakan (sendiri-sendiri) vs kombinasi yang Anda centang sekarang.";
+        "Bandingkan tiap pengungkit kebijakan (sendiri-sendiri) vs kombinasi yang Anda centang sekarang.";
       window.VSM_CHARTS.renderSensitivityChart("wizard-sens-chart", {
         labels,
         prod,

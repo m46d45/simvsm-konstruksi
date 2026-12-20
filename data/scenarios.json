@@ -1,11 +1,27 @@
 {
-  "catatan": "Parameter skenario juga dimuat di js/data.js. File ini sebagai referensi/opsional.",
-  "label": "contoh / ilustrasi",
+  "catatan": "Cermin js/data.js per 20 Des 2026. Aplikasi memuat js/data.js; berkas ini hanya referensi tersinkron.",
+  "label": {
+    "insituCurrent": "data lapangan zona contoh",
+    "insituFuture": "asumsi skenario",
+    "precast": "literatur Halpin & Riggs Ch.14.3"
+  },
   "insitu": {
     "current": {
       "bekisting": 4,
-      "cycleTimeJam": { "rakit": 3, "setelBekisting": 4, "inspeksi": 0.5, "cor": 1, "bongkar": 2 },
-      "waitingJam": { "inspeksi": 8, "beton": 12, "crane": 1.5 }
+      "crane": 1,
+      "kruBesi": 4,
+      "kruBekisting": 3,
+      "cycleTimeJam": {
+        "rakit": 3.0,
+        "setel": 0.7,
+        "bekisting": 3.5,
+        "inspeksi": 0.4,
+        "cor": 1.0,
+        "bongkar": 1.5
+      },
+      "waitingJam": { "inspeksi": 8, "beton": 6, "crane": 2 },
+      "outputAktual": 0.8,
+      "taktJam": 4
     },
     "scenarios": ["A", "B", "C", "D"]
   },
@@ -13,5 +29,12 @@
     "current": { "crews": 2, "forms": 2, "productivityPerHour": 7.98 },
     "scenarios": ["P1", "P2", "P3", "P4"],
     "source": "Halpin & Riggs Chapter 14.3 Tables 14.4–14.8"
+  },
+  "simulasi": {
+    "insituSeed": 42,
+    "precastSeed": 7,
+    "insituWarmupJam": 80,
+    "insituHorizonJam": 800,
+    "amortisasiHari": 60
   }
 }

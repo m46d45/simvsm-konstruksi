@@ -1,0 +1,9 @@
+{
+  "name": "simvsm-konstruksi",
+  "private": true,
+  "version": "1.1.0",
+  "description": "SimVSM Konstruksi — uji audit K1–K5 dan P1–P10",
+  "scripts": {
+    "test": "node tests/audit.test.js"
+  }
+}

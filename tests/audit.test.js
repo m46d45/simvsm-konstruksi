@@ -1,0 +1,255 @@
+const { loadApp } = require("./load-app");
+
+const W = loadApp();
+const D = W.VSM_DATA;
+const S = W.VSM_SIM;
+const M = W.VSM_MAP;
+const C = W.VSM_COACH;
+
+let passed = 0;
+let failed = 0;
+const failures = [];
+
+function assert(cond, msg) {
+  if (cond) {
+    passed += 1;
+    return;
+  }
+  failed += 1;
+  failures.push(msg);
+  console.error("GAGAL:", msg);
+}
+
+function almost(a, b, tol, msg) {
+  assert(Math.abs(a - b) <= tol, `${msg} (dapat ${a}, harap ${b} ±${tol})`);
+}
+
+function sumWip(st) {
+  return Object.values(st).reduce((s, v) => s + v, 0);
+}
+
+// --- Halpin tables stay exact ---
+const prod = D.cases.precast.tables.productivity;
+assert(prod[2][2] === 7.98, "Halpin 2/2 = 7.98");
+assert(prod[2][4] === 12.01, "Halpin 2/4 = 12.01");
+assert(prod[3][6] === 17.02, "Halpin 3/6 = 17.02");
+assert(prod[4][8] === 18.56, "Halpin 4/8 = 18.56");
+assert(prod[5][8] === 18.01, "Halpin 5/8 = 18.01");
+assert(prod[4][2] === 7.98 && prod[5][2] === 7.98, "2 form tetap 7.98");
+assert(D.cases.precast.tables.activityMin.mixPour === 30, "Tabel 14.3 mixPour");
+assert(D.cases.precast.tables.activityMin.steamCure === 120, "Tabel 14.3 cure");
+assert(D.cases.precast.tables.formDelays[2][2][0] === 0, "CS delay pull 0");
+assert(D.cases.precast.tables.waitCurePct[4][8] === 65, "wait cure 4/8");
+assert(D.cases.precast.tables.craneIdlePct[4][8] === 6, "crane idle 4/8");
+assert(D.cases.precast.tables.crewAvailPct[2][4] === 3, "crew avail 2/4");
+
+// --- K1 Little + station sum, all 16 combos, deterministic ---
+const crews = [2, 3, 4, 5];
+const forms = [2, 4, 6, 8];
+for (const c of crews) {
+  for (const f of forms) {
+    const r1 = S.simulatePrecast({
+      ...D.cases.precast.current,
+      crews: c,
+      forms: f,
+    });
+    const r2 = S.simulatePrecast(
+      { ...D.cases.precast.current, crews: c, forms: f },
+      { seed: 99 }
+    );
+    almost(r1.metrics.produktivitasPerJam, prod[c][f], 1e-9, `TH Halpin ${c}/${f}`);
+    almost(
+      r1.metrics.wipRata,
+      r1.metrics.produktivitasPerJam * r1.metrics.leadTime,
+      1e-6,
+      `Little ${c}/${f}`
+    );
+    almost(sumWip(r1.metrics.wipStasiun), r1.metrics.wipRata, 1e-6, `stasiun=total ${c}/${f}`);
+    almost(r1.metrics.unitPrice, r2.metrics.unitPrice, 1e-6, `unit price seed ${c}/${f}`);
+    almost(r1.metrics.wipRata, r2.metrics.wipRata, 1e-9, `WIP seed ${c}/${f}`);
+  }
+}
+
+const pCs = S.run("precast", D.cases.precast.current);
+const pHor = S.simulatePrecast(D.cases.precast.current, { horizonJam: 80 });
+almost(pCs.metrics.unitPrice, pHor.metrics.unitPrice, 1e-6, "P6 unit price horizon");
+assert(pCs.metrics.satuanWip === "elemen", "satuan WIP precast = elemen");
+
+// --- K5 no rate multipliers; pull does not raise CS LT ---
+const ring = S.simulatePrecast({
+  ...D.cases.precast.current,
+  processPreset: "ringkasSiklusForm",
+});
+almost(ring.metrics.produktivitasPerJam, 7.98, 1e-9, "K5 ringkas tidak menaikkan TH");
+assert(ring.metrics.processTime < pCs.metrics.processTime, "K5 ringkas menurunkan PT");
+const gabung = S.simulatePrecast({
+  ...D.cases.precast.current,
+  processPreset: "gabungCleanReturn",
+});
+almost(gabung.metrics.produktivitasPerJam, 7.98, 1e-9, "K5 gabung tidak menaikkan TH");
+const peak = S.simulatePrecast({
+  ...D.cases.precast.current,
+  crews: 4,
+  forms: 8,
+  processPreset: "ringkasSiklusForm",
+});
+assert(peak.metrics.produktivitasPerJam <= 18.56 + 1e-9, "K5 puncak tidak melewati 18,56");
+const pull = S.simulatePrecast({
+  ...D.cases.precast.current,
+  prioritasPullForm: true,
+});
+assert(pull.metrics.leadTime <= pCs.metrics.leadTime + 1e-9, "K5 prioritas pull tidak menaikkan LT CS");
+assert(pull.metrics.formDelay[0] === 0 && pull.metrics.formDelay[1] === 0, "K5 delay 0 tetap 0");
+
+// --- K2 calibration, horizon stability, Little in-situ ---
+const cs = S.run("insitu", D.cases.insitu.current);
+almost(cs.metrics.produktivitas, 0.8, 0.03, "K2 TH CS selaras 0,8");
+assert(cs.detail.outputAktual === 0.8, "K2 output lapangan tercatat di CS");
+assert(cs.metrics.warmupJam === 80, "K2 warm-up 80 jam");
+const h1 = S.simulateInsitu(D.cases.insitu.current, { horizonJam: 800 });
+const h2 = S.simulateInsitu(D.cases.insitu.current, { horizonJam: 1200 });
+almost(h1.metrics.produktivitas, h2.metrics.produktivitas, 0.03, "K2 stabil horizon");
+almost(
+  cs.metrics.wipRata,
+  cs.metrics.littleRhs,
+  0.25,
+  "Little in-situ CS"
+);
+const csAgain = S.run("insitu", D.cases.insitu.current);
+almost(cs.metrics.leadTime, csAgain.metrics.leadTime, 1e-9, "seed 42 deterministik");
+const csSeed = S.simulateInsitu(D.cases.insitu.current, { seed: 7 });
+assert(typeof csSeed.metrics.leadTime === "number", "seed lain tetap jalan");
+
+// --- K3 pull proportional, no silent crane wait cut ---
+const bek6 = D.buildFutureScenario("insitu", {
+  resources: { ...D.cases.insitu.current.resources, bekisting: 6 },
+  policies: {},
+  processPreset: "none",
+});
+const bek6pull = D.buildFutureScenario("insitu", {
+  resources: { ...D.cases.insitu.current.resources, bekisting: 6 },
+  policies: { pullFabrikasi: true },
+  processPreset: "none",
+});
+assert(bek6pull.wipSangkarMax === 6, "K3 wip cap = jumlah set");
+assert(bek6pull.waitingJam.crane === D.cases.insitu.current.waitingJam.crane, "K3 tidak memotong W.crane");
+const r6 = S.run("insitu", bek6);
+const r6p = S.run("insitu", bek6pull);
+assert(r6.metrics.produktivitas > cs.metrics.produktivitas + 0.05, "K3 bekisting 6 menaikkan TH");
+almost(r6p.metrics.produktivitas, r6.metrics.produktivitas, 0.05, "K3 pull tidak menghapus manfaat bekisting");
+assert(r6p.metrics.unitPrice <= r6.metrics.unitPrice * 1.02, "K3 pull tidak menaikkan harga satuan secara semu");
+
+// --- P1 crane util: waiting before start is not busy ---
+assert(cs.metrics.utilisasi.crane < 30, "P1 utilisasi crane CS tidak lagi ~35%");
+assert(cs.metrics.utilisasi.crane > 5, "P1 crane tetap tercatat bekerja");
+
+// --- P2 no strip without crew ---
+assert(cs.metrics.bongkarTanpaKru === 0, "P2 CS bongkar selalu dengan kru");
+const tight = D.buildFutureScenario("insitu", {
+  resources: { ...D.cases.insitu.current.resources, bekisting: 6, kruBekisting: 2 },
+  policies: {},
+  processPreset: "none",
+});
+const rTight = S.run("insitu", tight);
+assert(rTight.metrics.bongkarTanpaKru === 0, "P2 bekisting 6 + kru 2 tanpa bongkar liar");
+
+// --- P3 bottleneck labels ---
+assert(cs.bottleneck === "Bekisting", "P3 in-situ CS bottleneck bekisting");
+assert(S.run("precast", { ...D.cases.precast.current, crews: 3, forms: 4 }).bottleneck === "Kru", "P3 precast 3/4 kru");
+assert(S.run("precast", { ...D.cases.precast.current, crews: 4, forms: 8 }).bottleneck.indexOf("Crane") === 0, "P3 precast 4/8 crane");
+assert(pCs.bottleneck === "Form", "P3 precast CS form");
+
+// --- P4 cost down when crew reduced ---
+const kru2 = D.buildFutureScenario("insitu", {
+  resources: { ...D.cases.insitu.current.resources, kruBekisting: 2 },
+  policies: {},
+  processPreset: "none",
+});
+assert(kru2.biayaOperasiHarian < D.cases.insitu.current.biayaOperasiHarian, "P4 biaya turun saat kru dikurangi");
+
+// --- P5 no double count cor kelompok ---
+const scenB = D.cases.insitu.scenarios.find((s) => s.id === "B");
+const runB = S.run("insitu", scenB);
+almost(runB.detail.waiting.beton, 1.8, 1e-9, "P5 W.beton B tetap 1,8 (tidak dibagi 2)");
+
+// --- P6 amortisasi seragam ---
+assert(S.AMORT_HARI === 60, "P6 amortisasi 60 hari");
+assert(D.AMORT_HARI === 60, "P6 data amortisasi 60 hari");
+
+// --- K4 / P7 map matches cards ---
+function checkMap(caseId, scenario, result) {
+  const model =
+    caseId === "precast"
+      ? M.buildPrecastMap(scenario, result.metrics, D.cases.precast.tables, result.detail)
+      : M.buildInsituMap(scenario, result.metrics);
+  almost(model.processTime, result.metrics.processTime, 1e-6, `K4 PT peta ${result.scenarioId}`);
+  almost(model.leadTime, result.metrics.leadTime, 1e-6, `K4 LT peta ${result.scenarioId}`);
+  almost(model.vaRatio, result.metrics.vaRatio, 1e-6, `K4 VA peta ${result.scenarioId}`);
+  model.inventories.forEach((inv) => {
+    assert(inv.qty !== "—" && inv.qty !== "menumpuk" && inv.qty !== "1–2" && inv.qty !== "1–3", `P7 inventori ${inv.label}`);
+  });
+  const svg = M.renderSvg(model);
+  assert(svg.includes(`VA ${D.formatNum(result.metrics.processTime, 1)} jam`), `K4 SVG VA ${result.scenarioId}`);
+  assert(svg.includes(`rasio ${D.formatNum(result.metrics.vaRatio * 100, 1)}%`), `K4 SVG rasio ${result.scenarioId}`);
+}
+
+checkMap("insitu", D.cases.insitu.current, cs);
+checkMap("precast", D.cases.precast.current, pCs);
+
+const fsPrecast = D.buildFutureScenario("precast", {
+  resources: { crews: 4, forms: 8 },
+  policies: { prioritasPullForm: true, jadwalCuring: true },
+  processPreset: "ringkasSiklusForm",
+});
+const rFsP = S.run("precast", fsPrecast);
+checkMap("precast", fsPrecast, rFsP);
+assert(
+  rFsP.detail.activityMin.mixPour < D.cases.precast.tables.activityMin.mixPour,
+  "K4 preset mengubah CT aktivitas"
+);
+assert(rFsP.metrics.formDelay[0] < D.cases.precast.tables.formDelays[4][8][0], "K4 delay peta ikut kebijakan");
+
+const gabungFs = D.buildFutureScenario("insitu", {
+  resources: { ...D.cases.insitu.current.resources },
+  policies: {},
+  processPreset: "gabungSetelBekisting",
+});
+const rGab = S.run("insitu", gabungFs);
+checkMap("insitu", gabungFs, rGab);
+
+// --- P8 takt ---
+assert(cs.metrics.taktJam === 4, "P8 takt in-situ 4 jam/kolom");
+assert(pCs.metrics.taktJam > 0, "P8 takt precast terhitung");
+const mapCs = M.buildInsituMap(D.cases.insitu.current, cs.metrics);
+assert(mapCs.taktNote.includes("takt"), "P8 takt tampil di peta");
+
+// --- P10 / P11 labels and future field output ---
+assert(String(cs.label).includes("lapangan"), "P10 label CS lapangan");
+const fsIns = D.buildFutureScenario("insitu", {
+  resources: { ...D.cases.insitu.current.resources, bekisting: 5 },
+  policies: {},
+  processPreset: "none",
+});
+const rFsI = S.run("insitu", fsIns);
+assert(rFsI.detail.outputAktual == null, "P11 future tidak membawa output lapangan");
+const narFs = M.narrativeHtml("insitu", fsIns);
+assert(!narFs.includes("0,8") && !narFs.includes("0.8"), "P11 narasi future tanpa 0,8");
+
+// --- export txt/csv same numbers ---
+const runs = { CS: cs, F1: rFsI };
+const csv = C.buildCompareCsv(C.orderedRuns(runs));
+const txt = C.buildTextReport("insitu", runs);
+assert(csv.includes(D.formatNum(cs.metrics.leadTime, 3).replace(/\./g, ",")) || csv.includes(D.formatNum(cs.metrics.leadTime, 3)), "CSV memuat LT CS");
+assert(txt.includes(D.formatNum(cs.metrics.leadTime, 1)), "TXT memuat LT CS");
+assert(txt.includes(D.formatNum(cs.metrics.wipRata, 2)), "TXT memuat WIP CS");
+assert(txt.includes("kolom"), "TXT memakai satuan kolom");
+assert(!txt.includes("ad-hoc).."), "tidak ada titik ganda");
+assert(!txt.includes("tuas") && !JSON.stringify(D.FUTURE_GUIDE).includes("tuas"), "istilah pengungkit");
+
+// --- P9 note exists in source strings via report ---
+assert(txt.includes("Batas VSM"), "P9 batas VSM di ekspor");
+
+console.log(`LULUS ${passed}  GAGAL ${failed}`);
+if (failed) {
+  process.exitCode = 1;
+}

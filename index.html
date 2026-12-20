@@ -17,11 +17,18 @@
     <script src="js/charts.js" defer></script>
     <script src="js/coach.js" defer></script>
     <script src="js/app.js" defer></script>
-    <!-- Vercel Web Analytics (cookie-free). Counts page loads and unique visitors after Analytics is enabled on the project and this site is deployed. -->
+    <!-- Vercel Web Analytics hanya dimuat di host Vercel agar lokal tidak 404. -->
     <script>
-      window.va = window.va || function () { (window.vaq = window.vaq || []).push(arguments); };
+      (function () {
+        var host = location.hostname || "";
+        if (host.indexOf("vercel.app") === -1 && host.indexOf("simvsm") === -1) return;
+        window.va = window.va || function () { (window.vaq = window.vaq || []).push(arguments); };
+        var s = document.createElement("script");
+        s.defer = true;
+        s.src = "/_vercel/insights/script.js";
+        document.head.appendChild(s);
+      })();
     </script>
-    <script defer src="/_vercel/insights/script.js"></script>
   </head>
   <body>
     <a class="skip-link" href="#main">Loncat ke konten</a>
@@ -60,7 +67,7 @@
             <em>future state</em> (dengan perbandingan di halaman yang sama) untuk
             dua operasi: pengecoran kolom in-situ dan produksi panel precast.
           </p>
-          <div class="note-ilustrasi">Semua angka bersifat contoh / ilustrasi sampai diganti data lapangan.</div>
+          <div class="note-ilustrasi">In-situ current state: data lapangan zona contoh. Precast: literatur Halpin. Future state: asumsi skenario.</div>
         </div>
 
         <aside class="guide-panel guide-home" aria-label="Panduan langkah pertama">
@@ -161,6 +168,16 @@
             <li>Simulasi siklus sumber daya menguji apakah future state dapat dicapai sebelum investasi lapangan.</li>
           </ul>
         </aside>
+
+        <aside class="principles" id="batas-vsm">
+          <h3>Batas penerapan VSM</h3>
+          <ul>
+            <li>VSM paling efektif pada <strong>operasi berulang</strong>: keluarga unit serupa dan urutan relatif tetap.</li>
+            <li>Syarat tambahan: <strong>variasi terkendali</strong>, <strong>WIP/antrean teramati</strong>, dan <strong>takt yang dapat didefinisikan</strong>.</li>
+            <li>Pada operasi <em>one-off</em>, manfaat VSM terbatas karena tidak ada pola aliran yang distandarisasi.</li>
+            <li>Model in-situ di aplikasi ini deterministik (durasi tetap). Unsur acak hanya gesekan crane kecil yang bergantung seed.</li>
+          </ul>
+        </aside>
       </section>
 
       <!-- CURRENT STATE -->
@@ -177,7 +194,7 @@
           <h2 id="current-title">Current State</h2>
           <p class="lead" id="current-desc"></p>
           <div class="note-ilustrasi" id="current-data-note">
-            In-situ: parameter dari data lapangan zona contoh. Precast: masih acuan Halpin (literatur).
+            In-situ current state: data lapangan zona contoh, dikalibrasi ke 0,8 kolom/hari. Precast: literatur Halpin &amp; Riggs. Future state: asumsi skenario.
           </div>
         </div>
 
@@ -234,6 +251,9 @@
               </button>
               <button type="button" class="btn btn-ghost" data-export="png-current">
                 Unduh grafik PNG
+              </button>
+              <button type="button" class="btn btn-ghost" data-export="png-vsm-current">
+                Unduh peta VSM PNG
               </button>
             </div>
           </div>
@@ -306,7 +326,7 @@
             <strong>proses</strong>, lalu siklus diulang (setelah aliran membaik, resource sering bisa dikurangi).
             Di lapangan, lean sering mengutamakan buang waste dulu — di sini kita naik tangga belajar.
           </p>
-          <div class="note-ilustrasi">Estimasi investasi dan biaya bersifat ilustrasi.</div>
+          <div class="note-ilustrasi">Future state memakai asumsi skenario di atas baseline lapangan/literatur. Amortisasi investasi 60 hari untuk kedua kasus.</div>
         </div>
 
         <div class="panel" id="future-wizard-panel">
@@ -359,6 +379,9 @@
               </button>
               <button type="button" class="btn btn-ghost" data-export="png-future">
                 Unduh grafik PNG
+              </button>
+              <button type="button" class="btn btn-ghost" data-export="png-vsm-future">
+                Unduh peta VSM PNG
               </button>
             </div>
           </div>
@@ -423,7 +446,7 @@
             <div>
               <h3>Perbandingan Current vs Future</h3>
               <p class="muted">
-                Setiap “Jalankan fase ini” menambah baris future. Bandingkan dengan Current State
+                Setiap tombol “Tetapkan” menambah baris future. Bandingkan dengan Current State
                 untuk melihat efek kapasitas, kebijakan, lalu proses.
               </p>
             </div>
@@ -493,7 +516,7 @@
     <footer class="app-footer">
       <p>
         SimVSM Konstruksi · client-side only · merujuk kerangka Abduh (18 Nov 2026) dan
-        Halpin &amp; Riggs Ch.14.3 · angka ilustrasi
+        Halpin &amp; Riggs Ch.14.3 · in-situ: data lapangan + kalibrasi; precast: literatur
       </p>
     </footer>
   </body>

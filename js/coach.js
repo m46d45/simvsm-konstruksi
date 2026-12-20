@@ -113,7 +113,7 @@ window.VSM_COACH = (() => {
         <ol class="guide-steps${collapsed ? " is-collapsed" : ""}">${items}</ol>
         <p class="guide-foot muted${collapsed ? " is-collapsed" : ""}">
           Mulai dari <strong>Beranda → pilih operasi</strong>, baca narasi, jalankan Current State,
-          lalu lanjut ke Future State. Angka bersifat ilustrasi.
+          lalu lanjut ke Future State. In-situ current state memakai data lapangan; precast memakai literatur Halpin; future state memakai asumsi skenario.
         </p>
       </aside>`;
   }
@@ -177,7 +177,7 @@ window.VSM_COACH = (() => {
       `Bottleneck utama: <strong>${escapeHtml(result.bottleneck)}</strong>. ` +
         `Throughput ≈ <strong>${f(thr.value, 2)} ${thr.unit}</strong>, ` +
         `lead time rata-rata <strong>${f(m.leadTime, 1)} jam</strong>, ` +
-        `WIP total ≈ <strong>${f(m.wipRata, 2)} unit</strong>, ` +
+        `WIP total ≈ <strong>${f(m.wipRata, 2)} ${m.satuanWip || "unit"}</strong>, ` +
         `rasio VA <strong>${f(vaPct, 1)}%</strong>.`
     );
 
@@ -255,7 +255,7 @@ window.VSM_COACH = (() => {
       paragraphs.push(
         `Catatan waste/simulasi: ${result.waste
           .slice(0, 2)
-          .map((w) => escapeHtml(w))
+          .map((w) => escapeHtml(w).replace(/\.+$/, ""))
           .join(" · ")}.`
       );
     }
@@ -356,7 +356,10 @@ window.VSM_COACH = (() => {
     lines.push(`Waktu (Asia/Jakarta): ${stamp}`);
     lines.push(`Kasus: ${caseMeta?.nama || caseId}`);
     lines.push(
-      "Catatan: angka bersifat contoh/ilustrasi; in-situ DES deterministik; precast acuan Halpin Ch.14.3 + deret sintetis."
+      "Catatan: in-situ current state = data lapangan zona contoh + kalibrasi model (seed 42, warm-up 80 jam); future state = asumsi skenario. Precast = literatur Halpin Ch.14.3 (seed 7). WIP precast = TH × LT (elemen)."
+    );
+    lines.push(
+      "Batas VSM: paling efektif pada operasi berulang, variasi terkendali, WIP teramati, dan takt jelas. Model in-situ memakai durasi tetap; satu-satunya unsur acak adalah gesekan crane."
     );
     lines.push("");
 
@@ -454,7 +457,7 @@ window.VSM_COACH = (() => {
       const canvas = document.getElementById(id);
       if (!canvas || !canvas.getContext) return;
       try {
-        const url = canvas.toDataURL("image/png");
+        const url = canvasToWhitePng(canvas);
         if (!url || url === "data:,") return;
         const a = document.createElement("a");
         a.href = url;
@@ -470,6 +473,45 @@ window.VSM_COACH = (() => {
     return saved;
   }
 
+  function canvasToWhitePng(canvas) {
+    const out = document.createElement("canvas");
+    out.width = canvas.width;
+    out.height = canvas.height;
+    const g = out.getContext("2d");
+    g.fillStyle = "#ffffff";
+    g.fillRect(0, 0, out.width, out.height);
+    g.drawImage(canvas, 0, 0);
+    return out.toDataURL("image/png");
+  }
+
+  function exportVsmPng(hostId, filename) {
+    const host = document.getElementById(hostId);
+    const svg = host && host.querySelector("svg");
+    if (!svg) return false;
+    const xml = new XMLSerializer().serializeToString(svg);
+    const blob = new Blob([xml], { type: "image/svg+xml;charset=utf-8" });
+    const url = URL.createObjectURL(blob);
+    const img = new Image();
+    img.onload = () => {
+      const canvas = document.createElement("canvas");
+      canvas.width = Math.max(1200, img.width || 1200);
+      canvas.height = Math.max(480, img.height || 480);
+      const g = canvas.getContext("2d");
+      g.fillStyle = "#ffffff";
+      g.fillRect(0, 0, canvas.width, canvas.height);
+      g.drawImage(img, 0, 0, canvas.width, canvas.height);
+      const a = document.createElement("a");
+      a.href = canvas.toDataURL("image/png");
+      a.download = filename;
+      document.body.appendChild(a);
+      a.click();
+      a.remove();
+      URL.revokeObjectURL(url);
+    };
+    img.src = url;
+    return true;
+  }
+
   return {
     STEPS,
     guideHtml,
@@ -481,6 +523,8 @@ window.VSM_COACH = (() => {
     exportCsv,
     exportText,
     exportChartPngs,
+    exportVsmPng,
     buildTextReport,
+    buildCompareCsv,
   };
 })();

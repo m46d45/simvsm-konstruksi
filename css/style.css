@@ -1121,7 +1121,15 @@ footer.app-footer {
 }
 
 .vsm-map-wrap {
-  min-width: 720px;
+  min-width: 0;
+}
+
+.vsm-host {
+  overflow-x: auto;
+}
+
+.vsm-legend {
+  min-width: 0;
 }
 
 .vsm-svg {
@@ -1304,7 +1312,14 @@ footer.app-footer {
 .lg-info {
   width: 18px;
   height: 0;
-  border-top: 2px solid var(--steel);
+  border-top: 2px dashed var(--steel);
+  display: inline-block;
+}
+
+.lg-info-e {
+  width: 18px;
+  height: 0;
+  border-top: 2px solid var(--teal);
   display: inline-block;
 }
 
@@ -1495,6 +1510,65 @@ footer.app-footer {
 @media (max-width: 640px) {
   .guide-head {
     flex-direction: column;
+  }
+}
+
+@media (max-width: 430px) {
+  html,
+  body {
+    overflow-x: hidden;
+  }
+
+  main {
+    padding: 1rem 0.7rem 3rem;
+  }
+
+  .header-inner,
+  .nav-tabs,
+  .btn-row,
+  .export-row {
+    width: 100%;
+  }
+
+  .nav-tabs button {
+    padding: 0.35rem 0.55rem;
+    font-size: 0.8rem;
+  }
+
+  .metrics,
+  .metrics-resource {
+    grid-template-columns: 1fr;
+  }
+
+  .metric .value {
+    font-size: 1.2rem;
+    overflow-wrap: anywhere;
+  }
+
+  .metric .label,
+  .metric .unit {
+    overflow-wrap: anywhere;
+  }
+
+  .panel {
+    padding: 0.9rem 0.8rem;
+  }
+
+  .vsm-svg {
+    width: 860px;
+    min-width: 860px;
+    max-width: none;
+  }
+
+  .vsm-legend {
+    display: flex;
+    flex-wrap: wrap;
+    max-width: 100%;
+  }
+
+  .hero h2 {
+    max-width: none;
+    font-size: 1.55rem;
   }
 }
 

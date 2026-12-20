@@ -4,7 +4,8 @@
  * Precast: Halpin & Riggs Ch.14.3 (Tabel 14.4–14.8) — masih acuan literatur.
  */
 window.VSM_DATA = (() => {
-  const LABEL = "data lapangan / literatur";
+  const LABEL = "lihat sumber per kasus";
+  const AMORT_HARI = 60;
   const HARGA_SET_BEKISTING = 15_000_000;
 
   /** CT lapangan: setel & bekisting terpisah; setelBekisting = jumlah keduanya */
@@ -37,6 +38,9 @@ window.VSM_DATA = (() => {
     jamKerjaPerHari: 8,
     hargaSetBekisting: HARGA_SET_BEKISTING,
     outputAktualLapangan: 0.8,
+    permintaanZonaKolom: 4,
+    hariTaktZona: 2,
+    taktJam: 4,
     current: {
       id: "CS",
       nama: "Current State",
@@ -91,7 +95,7 @@ window.VSM_DATA = (() => {
         biayaOperasiHarian: 3_050_000,
         biayaTetapProyek: HARGA_SET_BEKISTING,
         pullFabrikasi: true,
-        wipSangkarMax: 4,
+        wipSangkarMax: 5,
         corBerkelompok: true,
       },
       {
@@ -299,7 +303,7 @@ window.VSM_DATA = (() => {
         key: "kebijakan",
         title: "2. Kebijakan aliran",
         blurb:
-          "Kunci resource, lalu uji tuas kebijakan (jadwal, batch, pull/WIP). Sering lebih murah daripada tambah alat.",
+          "Kunci resource, lalu uji pengungkit kebijakan (jadwal, batch, pull/WIP). Sering lebih murah daripada tambah alat.",
       },
       {
         id: 3,
@@ -337,7 +341,7 @@ window.VSM_DATA = (() => {
         {
           id: "pullFabrikasi",
           label: "Pull fabrikasi (WIP cap)",
-          desc: "Batasi WIP sangkar ≈ 1 zona agar tidak menumpuk.",
+          desc: "Batasi WIP sangkar pada jumlah set bekisting terpilih (CONWIP), tanpa memotong tunggu crane.",
         },
       ],
       processPresets: [
@@ -380,7 +384,7 @@ window.VSM_DATA = (() => {
         {
           id: "prioritasPullForm",
           label: "Prioritas pull & clean form",
-          desc: "Kurangi delay pull/clean (kebijakan antrean kru).",
+          desc: "Kurangi delay pull/clean ×0,55. Jika delay dasar 0%, tetap 0% (tidak menciptakan delay baru).",
         },
         {
           id: "jadwalCuring",
@@ -397,12 +401,12 @@ window.VSM_DATA = (() => {
         {
           id: "ringkasSiklusForm",
           label: "Ringkas siklus form",
-          desc: "Waktu aktivitas form dipangkas ~10%.",
+          desc: "CT aktivitas form ×0,90 (asumsi proses). Laju elemen/jam tetap tabel Halpin.",
         },
         {
           id: "gabungCleanReturn",
           label: "Gabung clean + return form",
-          desc: "Handoff clean/return dipendekkan.",
+          desc: "CT clean/return dipendekkan (asumsi proses). Laju tetap tabel Halpin.",
         },
       ],
     },
@@ -449,7 +453,6 @@ window.VSM_DATA = (() => {
 
       if (policies.inspeksiTerjadwal) W.inspeksi = Math.min(W.inspeksi, 2.4);
       if (policies.corBerkelompok) W.beton = Math.min(W.beton, 1.8);
-      if (policies.pullFabrikasi) W.crane = Math.min(W.crane, 1.5);
 
       let mergeSetelBekisting = false;
       if (preset === "gabungSetelBekisting") {
@@ -479,10 +482,10 @@ window.VSM_DATA = (() => {
       const investasi = extraForms * HARGA_SET_BEKISTING;
       const biayaOperasiHarian =
         base.biayaOperasiHarian +
-        extraForms * 150_000 +
-        Math.max(0, R.kruBesi - base.resources.kruBesi) * 80_000 +
-        Math.max(0, R.kruBekisting - base.resources.kruBekisting) * 80_000 +
-        Math.max(0, R.crane - base.resources.crane) * 200_000;
+        (R.bekisting - base.resources.bekisting) * 150_000 +
+        (R.kruBesi - base.resources.kruBesi) * 80_000 +
+        (R.kruBekisting - base.resources.kruBekisting) * 80_000 +
+        (R.crane - base.resources.crane) * 200_000;
 
       const parts = [];
       guide.resources.forEach((meta) => {
@@ -512,7 +515,7 @@ window.VSM_DATA = (() => {
         biayaTetapProyek: investasi,
         corBerkelompok: !!policies.corBerkelompok,
         pullFabrikasi: !!policies.pullFabrikasi,
-        wipSangkarMax: policies.pullFabrikasi ? 4 : undefined,
+        wipSangkarMax: policies.pullFabrikasi ? R.bekisting : undefined,
         mergeSetelBekisting,
         processPreset: preset,
         wizardStep: draft.step || 1,
@@ -586,6 +589,7 @@ window.VSM_DATA = (() => {
 
   return {
     LABEL,
+    AMORT_HARI,
     HARGA_SET_BEKISTING,
     FUTURE_GUIDE,
     cases: caseMap,

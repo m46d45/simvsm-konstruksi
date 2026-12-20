@@ -97,11 +97,28 @@ window.VSM_CHARTS = (() => {
 
   function renderRunCharts(prefix, result) {
     const s = result.series;
-    const times = downsample(s.time);
+    const rawTimes = s.time || [];
+    const horizon = rawTimes.length ? rawTimes[rawTimes.length - 1] : 0;
+    const step = horizon > 0 ? Math.max(1, Math.round(horizon / 16)) : 1;
+    const times = [];
+    for (let t = 0; t <= horizon + 1e-9; t += step) times.push(Number(t.toFixed(0)));
+    if (times[times.length - 1] !== Number(horizon.toFixed(0))) {
+      times.push(Number(horizon.toFixed(0)));
+    }
     const pick = (arr) => {
       if (!arr || !arr.length) return times.map(() => 0);
-      const idx = times.map((t) => s.time.indexOf(t));
-      return idx.map((i) => arr[i]);
+      return times.map((t) => {
+        let best = 0;
+        let bestD = Infinity;
+        rawTimes.forEach((rt, i) => {
+          const d = Math.abs(rt - t);
+          if (d < bestD) {
+            bestD = d;
+            best = i;
+          }
+        });
+        return arr[best];
+      });
     };
     const isPrecast = result.caseId === "precast";
 

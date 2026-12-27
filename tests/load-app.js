@@ -20,7 +20,9 @@ function loadApp() {
     "js/data.js",
     "js/simulator.js",
     "js/vsm-map.js",
+    "js/charts.js",
     "js/coach.js",
+    "js/stats.js",
   ]) {
     vm.runInContext(fs.readFileSync(path.join(root, file), "utf8"), ctx, {
       filename: file,

@@ -92,18 +92,18 @@ a {
 
 .brand {
   display: flex;
-  align-items: baseline;
-  gap: 0.65rem;
+  align-items: center;
+  gap: 0.6rem;
   text-decoration: none;
   color: inherit;
 }
 
 .brand-mark {
-  width: 0.7rem;
-  height: 0.7rem;
-  border-radius: 2px;
-  background: linear-gradient(135deg, var(--teal), var(--amber));
-  transform: translateY(-1px);
+  width: 28px;
+  height: 28px;
+  border-radius: 6px;
+  flex-shrink: 0;
+  display: block;
 }
 
 .brand h1 {
@@ -787,6 +787,18 @@ footer.app-footer {
   font-size: 0.85rem;
 }
 
+.footer-stats {
+  margin: 0.35rem 0 0;
+  font-size: 0.82rem;
+  color: var(--muted);
+  font-variant-numeric: tabular-nums;
+}
+
+.footer-stats strong {
+  color: var(--ink-soft);
+  font-weight: 600;
+}
+
 /* Wizard Future State — 3 fase */
 .wizard-steps {
   display: flex;
@@ -1116,7 +1128,6 @@ footer.app-footer {
 }
 
 .vsm-svg text {
-  /* Jaga teks tetap terbaca; fill utama sudah inline di atribut */
   paint-order: stroke fill;
 }
 
@@ -1124,154 +1135,20 @@ footer.app-footer {
   min-width: 0;
 }
 
-.vsm-host {
-  overflow-x: auto;
-}
-
-.vsm-legend {
-  min-width: 0;
-}
-
 .vsm-svg {
   width: 100%;
   height: auto;
   display: block;
-  background:
-    linear-gradient(180deg, #fffef9 0%, #f7f3ea 100%);
+  background: linear-gradient(180deg, #fffef9 0%, #f7f3ea 100%);
   border: 1px solid var(--line);
   border-radius: 10px;
 }
 
-.vsm-title {
-  font-family: var(--font-display);
-  font-size: 14px;
-  font-weight: 700;
-  fill: var(--ink);
-}
-
-.vsm-sub {
-  font-size: 10px;
-  fill: var(--muted);
-}
-
-.vsm-process rect {
-  fill: #fff;
-  stroke: #1c2421;
-  stroke-width: 1.5;
-}
-
-.vsm-process line {
-  stroke: #1c2421;
-  stroke-width: 1;
-}
-
-.vsm-proc-name {
-  font-size: 10px;
-  font-weight: 700;
-  fill: var(--ink);
-}
-
-.vsm-proc-data {
-  font-size: 9px;
-  fill: var(--ink-soft);
-}
-
-.vsm-inv polygon {
-  fill: #fff;
-  stroke: #1c2421;
-  stroke-width: 1.4;
-}
-
-.vsm-inv-qty {
-  font-size: 10px;
-  font-weight: 700;
-  fill: var(--ink);
-}
-
-.vsm-inv-wait,
-.vsm-inv-label {
-  font-size: 8px;
-  fill: var(--muted);
-}
-
-.vsm-material {
-  stroke: #1c2421;
-  stroke-width: 3.5;
-}
-
-.vsm-material-head {
-  fill: #1c2421;
-}
-
-.vsm-info-m {
-  stroke: #3d5a73;
-  stroke-width: 1.2;
-  stroke-dasharray: 1 0;
-  /* zigzag look via polyline already; keep solid for clarity */
-}
-
-.vsm-info-e {
-  stroke: #0f6b5c;
-  stroke-width: 1.2;
-}
-
-.vsm-info-label {
-  font-size: 8px;
-  fill: var(--steel);
-}
-
-.vsm-return {
-  stroke: #8b4513;
-  stroke-width: 1.3;
-  stroke-dasharray: 5 3;
-}
-
-.vsm-return-head {
-  fill: #8b4513;
-}
-
-.vsm-return-label {
-  font-size: 9px;
-  fill: #8b4513;
-}
-
-.vsm-factory rect,
-.vsm-factory polygon {
-  fill: #fff;
-  stroke: #1c2421;
-  stroke-width: 1.2;
-}
-
-.vsm-factory-label {
-  font-size: 9px;
-  fill: var(--ink-soft);
-}
-
-.vsm-nva {
-  stroke: #1c2421;
-  stroke-width: 1.4;
-}
-
-.vsm-va {
-  stroke: #1c2421;
-  stroke-width: 3;
-}
-
-.vsm-tl-label {
-  font-size: 10px;
-  font-weight: 600;
-  fill: var(--ink);
-}
-
-.vsm-tl-caption {
-  font-size: 9px;
-  fill: var(--muted);
-}
-
 .vsm-legend {
+  min-width: 0;
   display: flex;
   flex-wrap: wrap;
-  gap: 0.65rem 1.1rem;
+  gap: 0.55rem 1rem;
   list-style: none;
   margin: 0.75rem 0 0;
   padding: 0;
@@ -1293,6 +1170,14 @@ footer.app-footer {
   display: inline-block;
 }
 
+.lg-bn {
+  width: 14px;
+  height: 12px;
+  border: 2px solid var(--amber);
+  background: #fef3c7;
+  display: inline-block;
+}
+
 .lg-tri {
   width: 14px;
   height: 12px;
@@ -1302,18 +1187,29 @@ footer.app-footer {
   box-shadow: 0 0 0 1.5px #1c2421;
 }
 
-.lg-mat {
+.lg-push {
+  width: 20px;
+  height: 6px;
+  display: inline-block;
+  background: repeating-linear-gradient(
+    90deg,
+    #1c2421 0 4px,
+    #fff 4px 7px
+  );
+  border: 1px solid #1c2421;
+}
+
+.lg-pull {
   width: 18px;
-  height: 3px;
-  background: #1c2421;
+  height: 0;
+  border-top: 2.5px solid var(--teal);
   display: inline-block;
 }
 
-.lg-info {
-  width: 18px;
-  height: 0;
-  border-top: 2px dashed var(--steel);
-  display: inline-block;
+.lg-info-svg,
+.lg-tl-svg {
+  display: inline-flex;
+  align-items: center;
 }
 
 .lg-info-e {
@@ -1330,12 +1226,267 @@ footer.app-footer {
   display: inline-block;
 }
 
-.lg-tl {
-  width: 22px;
-  height: 8px;
-  background: linear-gradient(90deg, transparent 0 55%, #1c2421 55% 100%);
-  border-bottom: 2px solid #1c2421;
+.lg-kaizen {
+  width: 14px;
+  height: 12px;
   display: inline-block;
+  background: #fff7ed;
+  border: 1.5px solid var(--amber);
+  border-radius: 3px;
+  transform: rotate(10deg);
+}
+
+/* —— Preset Skenario Kelas —— */
+.preset-bar {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(210px, 1fr));
+  gap: 0.6rem;
+}
+
+.preset-btn {
+  text-align: left;
+  padding: 0.7rem 0.85rem;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  background: #fff;
+  color: var(--ink);
+  font: inherit;
+  cursor: pointer;
+  transition: border-color 0.2s, box-shadow 0.2s, transform 0.15s;
+}
+
+.preset-btn:hover {
+  border-color: var(--teal);
+  transform: translateY(-1px);
+  box-shadow: 0 6px 16px rgba(28, 36, 33, 0.08);
+}
+
+.preset-btn.active {
+  border-color: var(--teal);
+  background: #f3faf7;
+  box-shadow: 0 0 0 2px rgba(15, 107, 92, 0.16);
+}
+
+.preset-btn .preset-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.4rem;
+  margin-bottom: 0.2rem;
+}
+
+.preset-btn .preset-id {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 0.72rem;
+  font-weight: 700;
+  padding: 0.12rem 0.45rem;
+  border-radius: 999px;
+  background: var(--teal-soft);
+  color: var(--teal-deep);
+}
+
+.preset-btn .preset-inv {
+  font-size: 0.75rem;
+  font-weight: 600;
+  color: var(--steel);
+}
+
+.preset-btn .preset-name {
+  display: block;
+  font-weight: 700;
+  font-size: 0.92rem;
+  color: var(--ink);
+}
+
+.preset-btn .preset-desc {
+  display: block;
+  font-size: 0.8rem;
+  color: var(--muted);
+  margin-top: 0.15rem;
+  line-height: 1.35;
+}
+
+/* —— Toggle banding Peta VSM CS vs FS —— */
+.vsm-compare-toggle {
+  display: inline-flex;
+  gap: 0.25rem;
+  padding: 0.22rem;
+  background: var(--paper-2);
+  border: 1px solid var(--line);
+  border-radius: 999px;
+}
+
+.vsm-compare-toggle button {
+  appearance: none;
+  border: 0;
+  background: transparent;
+  padding: 0.35rem 0.75rem;
+  border-radius: 999px;
+  font: 600 0.82rem var(--font-body);
+  color: var(--ink-soft);
+  cursor: pointer;
+}
+
+.vsm-compare-toggle button.active {
+  background: var(--teal);
+  color: #fff;
+}
+
+.vsm-compare-stack {
+  display: grid;
+  gap: 0.9rem;
+  margin-top: 1rem;
+}
+
+.vsm-compare-block {
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  padding: 0.75rem 0.85rem;
+  background: rgba(255, 255, 255, 0.75);
+}
+
+.vsm-compare-block.is-cs {
+  border-left: 4px solid var(--steel);
+}
+
+.vsm-compare-block.is-fs {
+  border-left: 4px solid var(--teal);
+}
+
+.vsm-compare-tag {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.4rem;
+  font-size: 0.78rem;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+  margin-bottom: 0.5rem;
+}
+
+.vsm-compare-block.is-cs .vsm-compare-tag {
+  color: var(--steel);
+}
+
+.vsm-compare-block.is-fs .vsm-compare-tag {
+  color: var(--teal-deep);
+}
+
+.vsm-diff-strip {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem 1.1rem;
+  padding: 0.55rem 0.8rem;
+  border-radius: 10px;
+  background: #f3faf7;
+  border: 1px solid rgba(15, 107, 92, 0.25);
+  font-size: 0.84rem;
+  color: var(--ink-soft);
+}
+
+.vsm-diff-strip strong {
+  color: var(--ink);
+}
+
+/* —— Delta di tabel banding —— */
+.cell-main {
+  display: block;
+}
+
+.cell-delta {
+  display: block;
+  font-size: 0.74rem;
+  font-weight: 600;
+  color: var(--muted);
+  margin-top: 0.1rem;
+  white-space: nowrap;
+}
+
+.cell-delta.pos {
+  color: var(--ok);
+}
+
+.cell-delta.neg {
+  color: var(--danger);
+}
+
+/* —— Fallback Chart.js offline —— */
+.chart-fallback {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  text-align: center;
+  height: 100%;
+  padding: 1rem;
+  border: 1px dashed var(--line);
+  border-radius: 10px;
+  background: var(--paper);
+  color: var(--muted);
+  font-size: 0.88rem;
+}
+
+/* —— Toast notifikasi —— */
+.toast-region {
+  position: fixed;
+  right: 1rem;
+  bottom: 1rem;
+  z-index: 90;
+  display: flex;
+  flex-direction: column;
+  gap: 0.5rem;
+  max-width: min(360px, calc(100vw - 2rem));
+  pointer-events: none;
+}
+
+.toast {
+  pointer-events: auto;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.75rem;
+  padding: 0.72rem 0.95rem;
+  border-radius: 12px;
+  background: var(--ink);
+  color: #fff;
+  box-shadow: 0 14px 30px rgba(28, 36, 33, 0.25);
+  font-size: 0.88rem;
+  line-height: 1.35;
+  animation: toastIn 0.22s ease both;
+}
+
+.toast.out {
+  opacity: 0;
+  transform: translateY(6px);
+  transition: opacity 0.2s ease, transform 0.2s ease;
+}
+
+.toast-link {
+  appearance: none;
+  border: 1px solid rgba(255, 255, 255, 0.35);
+  background: rgba(255, 255, 255, 0.12);
+  color: #fff;
+  border-radius: 999px;
+  padding: 0.25rem 0.65rem;
+  font: 600 0.78rem var(--font-body);
+  cursor: pointer;
+  white-space: nowrap;
+}
+
+.toast-link:hover {
+  background: rgba(255, 255, 255, 0.22);
+}
+
+@keyframes toastIn {
+  from {
+    opacity: 0;
+    transform: translateY(10px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
 }
 
 /* —— Panduan langkah —— */

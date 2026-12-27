@@ -13,6 +13,34 @@ window.VSM_CHARTS = (() => {
 
   const registry = new Map();
 
+  function hasChartJs() {
+    return typeof window !== "undefined" && typeof window.Chart === "function";
+  }
+
+  function showChartFallback(canvasId) {
+    if (typeof document === "undefined") return;
+    const canvas = document.getElementById(canvasId);
+    if (!canvas || !canvas.parentElement) return;
+    canvas.classList.add("hidden");
+    let fb = canvas.parentElement.querySelector(".chart-fallback");
+    if (!fb) {
+      fb = document.createElement("div");
+      fb.className = "chart-fallback";
+      fb.textContent =
+        "Grafik tidak tersedia (Chart.js CDN tidak termuat). Angka simulasi, peta VSM, dan ekspor CSV/TXT tetap berfungsi normal.";
+      canvas.parentElement.appendChild(fb);
+    }
+  }
+
+  function clearChartFallback(canvasId) {
+    if (typeof document === "undefined") return;
+    const canvas = document.getElementById(canvasId);
+    if (!canvas || !canvas.parentElement) return;
+    canvas.classList.remove("hidden");
+    const fb = canvas.parentElement.querySelector(".chart-fallback");
+    if (fb) fb.remove();
+  }
+
   function destroy(key) {
     const ch = registry.get(key);
     if (ch) {
@@ -96,6 +124,17 @@ window.VSM_CHARTS = (() => {
   }
 
   function renderRunCharts(prefix, result) {
+    const ids = [
+      `${prefix}-chart-throughput`,
+      `${prefix}-chart-wip`,
+      `${prefix}-chart-util`,
+    ];
+    if (!hasChartJs()) {
+      ids.forEach(showChartFallback);
+      return;
+    }
+    ids.forEach(clearChartFallback);
+
     const s = result.series;
     const rawTimes = s.time || [];
     const horizon = rawTimes.length ? rawTimes[rawTimes.length - 1] : 0;
@@ -417,6 +456,11 @@ window.VSM_CHARTS = (() => {
 
   function makeCompareBar(key, canvasId, labels, data, yTitle, yMax, kind, isCurrentFlags) {
     destroy(key);
+    if (!hasChartJs()) {
+      showChartFallback(canvasId);
+      return;
+    }
+    clearChartFallback(canvasId);
     const canvas = document.getElementById(canvasId);
     if (!canvas) return;
     const { bg, border, width } = styleBars(data, isCurrentFlags);
@@ -528,6 +572,11 @@ window.VSM_CHARTS = (() => {
   function renderSensitivityChart(canvasId, payload) {
     const key = `sens-${canvasId}`;
     destroy(key);
+    if (!hasChartJs()) {
+      showChartFallback(canvasId);
+      return;
+    }
+    clearChartFallback(canvasId);
     const canvas = document.getElementById(canvasId);
     if (!canvas || !payload?.labels?.length) return;
 

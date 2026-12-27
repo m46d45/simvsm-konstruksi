@@ -249,6 +249,78 @@ assert(!txt.includes("tuas") && !JSON.stringify(D.FUTURE_GUIDE).includes("tuas")
 // --- P9 note exists in source strings via report ---
 assert(txt.includes("Batas VSM"), "P9 batas VSM di ekspor");
 
+// --- VSM map anatomy: 2-level Lead-Time Ladder, calibration, bottleneck, Kaizen, Pull ---
+const csMapModel = M.buildInsituMap(D.cases.insitu.current, cs.metrics, {
+  bottleneck: cs.bottleneck,
+  isFuture: false,
+});
+const csNvaSum = csMapModel.entryNva + csMapModel.gapNva.reduce((s, v) => s + v, 0);
+almost(csNvaSum + csMapModel.processTime, cs.metrics.leadTime, 1e-6, "Ladder NVA+VA = LT in-situ CS");
+assert(csMapModel.kalibrasiJam > 10, "Kalibrasi jam terekam di model peta CS");
+const csSvg = M.renderSvg(csMapModel);
+assert(csSvg.includes("kalib."), "Tunggu kalibrasi tampil transparan di peta CS");
+assert(csSvg.includes("BOTTLENECK"), "Tanda bottleneck tampil di peta CS");
+assert(!csSvg.includes("vsm-kaizen"), "Current State tidak menampilkan Kaizen burst");
+assert(!csSvg.includes("PULL "), "Current State in-situ memakai aliran push");
+
+const scenC = D.cases.insitu.scenarios.find((s) => s.id === "C");
+const runC = S.run("insitu", scenC);
+const cMapModel = M.buildInsituMap(scenC, runC.metrics, {
+  bottleneck: runC.bottleneck,
+  isFuture: true,
+});
+const cNvaSum = cMapModel.entryNva + cMapModel.gapNva.reduce((s, v) => s + v, 0);
+almost(cNvaSum + cMapModel.processTime, runC.metrics.leadTime, 1e-6, "Ladder NVA+VA = LT in-situ C");
+const cSvg = M.renderSvg(cMapModel);
+assert(cSvg.includes("vsm-kaizen"), "Future State C menampilkan Kaizen burst");
+assert(cSvg.includes("PULL ≤5"), "Future State C menampilkan panah Pull/CONWIP");
+
+const pCsMapModel = M.buildPrecastMap(
+  D.cases.precast.current,
+  pCs.metrics,
+  D.cases.precast.tables,
+  pCs.detail,
+  { bottleneck: pCs.bottleneck, isFuture: false }
+);
+const pCsNvaSum = pCsMapModel.entryNva + pCsMapModel.gapNva.reduce((s, v) => s + v, 0);
+almost(pCsNvaSum + pCsMapModel.processTime, pCs.metrics.leadTime, 1e-6, "Ladder NVA+VA = LT precast CS");
+assert(M.renderSvg(pCsMapModel).includes("BOTTLENECK"), "Peta precast CS menandai bottleneck");
+
+const pFsMapModel = M.buildPrecastMap(
+  fsPrecast,
+  rFsP.metrics,
+  D.cases.precast.tables,
+  rFsP.detail,
+  { bottleneck: rFsP.bottleneck, isFuture: true }
+);
+const pFsSvg = M.renderSvg(pFsMapModel);
+assert(pFsSvg.includes("vsm-kaizen"), "Peta precast Future menampilkan Kaizen burst");
+assert(pFsSvg.includes("PULL FORM"), "Peta precast prioritas pull menampilkan panah Pull");
+
+// --- Stats module: Node-safe (tanpa network call) & konfigurasi tepat ---
+const ST = W.VSM_STATS;
+assert(ST && ST.NAMESPACE === "simvsm-konstruksi-m46d45", "Stats namespace tepat");
+assert(ST.TIMEOUT_MS === 5000, "Stats timeout 5 detik");
+assert(ST.isBrowserEnv() === false, "Stats tidak memanggil jaringan di Node");
+assert(ST.formatCount(null) === "—" && ST.formatCount(0) === "0", "Stats format & fallback senyap");
+
+// --- Charts guard bila Chart.js CDN tidak termuat ---
+const CH = W.VSM_CHARTS;
+let chartsThrew = false;
+try {
+  CH.renderRunCharts("cs", cs);
+  CH.renderComparisonChart([cs, rFsI]);
+  CH.renderSensitivityChart("wizard-sens-chart", {
+    labels: ["4", "5"],
+    prod: [0.8, 1.0],
+    lead: [40.3, 40.3],
+    selectedIndex: 0,
+  });
+} catch {
+  chartsThrew = true;
+}
+assert(!chartsThrew, "VSM_CHARTS aman saat Chart.js CDN tidak termuat");
+
 console.log(`LULUS ${passed}  GAGAL ${failed}`);
 if (failed) {
   process.exitCode = 1;

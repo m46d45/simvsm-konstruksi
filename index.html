@@ -8,7 +8,7 @@
       name="description"
       content="SimVSM Konstruksi: bahan ajar Value Stream Mapping dan simulasi untuk kolom beton in-situ serta plant precast (client-side)."
     />
-    <link rel="icon" href="favicon.svg" type="image/svg+xml" />
+    <link rel="icon" href="./favicon.svg" type="image/svg+xml" />
     <link rel="stylesheet" href="css/style.css" />
     <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.7/dist/chart.umd.min.js" defer></script>
     <script src="js/data.js" defer></script>
@@ -16,6 +16,7 @@
     <script src="js/vsm-map.js" defer></script>
     <script src="js/charts.js" defer></script>
     <script src="js/coach.js" defer></script>
+    <script src="js/stats.js" defer></script>
     <script src="js/app.js" defer></script>
     <!-- Vercel Web Analytics hanya dimuat di host Vercel agar lokal tidak 404. -->
     <script>
@@ -36,7 +37,7 @@
     <header class="app-header">
       <div class="header-inner">
         <a class="brand" href="#home" data-nav="home">
-          <span class="brand-mark" aria-hidden="true"></span>
+          <img class="brand-mark" src="./favicon.svg" alt="" width="28" height="28" aria-hidden="true" />
           <h1>SimVSM Konstruksi</h1>
           <span>VSM &amp; simulasi operasi berulang</span>
         </a>
@@ -329,6 +330,18 @@
           <div class="note-ilustrasi">Future state memakai asumsi skenario di atas baseline lapangan/literatur. Amortisasi investasi 60 hari untuk kedua kasus.</div>
         </div>
 
+        <div class="panel" id="future-preset-panel">
+          <div class="panel-head">
+            <div>
+              <h3>Preset Skenario Kelas (muat cepat)</h3>
+              <p class="muted">
+                Muat skenario standar bahan ajar (A–D / P1–P4) dalam satu klik untuk demo kelas, atau rancang skenario bertahap di wizard 3 fase di bawah.
+              </p>
+            </div>
+          </div>
+          <div class="preset-bar" id="future-preset-bar"></div>
+        </div>
+
         <div class="panel" id="future-wizard-panel">
           <ol class="wizard-steps" id="wizard-step-indicator" aria-label="Fase future state"></ol>
           <p class="muted" id="wizard-step-blurb"></p>
@@ -401,11 +414,23 @@
             <div class="panel-head">
               <div>
                 <h3>Narasi skenario &amp; peta VSM future state</h3>
-                <p class="muted">Resource &amp; urutan setelah perbaikan, lalu peta simbol standar.</p>
+                <p class="muted">Resource &amp; urutan setelah perbaikan, lalu peta simbol standar dengan Kaizen burst.</p>
+              </div>
+              <div class="vsm-compare-toggle" role="group" aria-label="Mode tampilan peta VSM">
+                <button type="button" data-vsm-mode="future" class="active">Hanya Future</button>
+                <button type="button" data-vsm-mode="compare">Bandingkan CS vs FS</button>
               </div>
             </div>
             <div id="future-operasi-narasi"></div>
-            <div id="future-vsm-map" class="vsm-host" style="margin-top: 1rem"></div>
+            <div id="future-vsm-diff" class="vsm-diff-strip hidden" style="margin-top: 0.9rem"></div>
+            <div id="future-vsm-cs-block" class="vsm-compare-block is-cs hidden" style="margin-top: 0.75rem">
+              <span class="vsm-compare-tag">Current State (Baseline)</span>
+              <div id="future-vsm-map-cs" class="vsm-host"></div>
+            </div>
+            <div id="future-vsm-fs-block" style="margin-top: 0.85rem">
+              <span class="vsm-compare-tag hidden" id="future-vsm-fs-tag">Future State</span>
+              <div id="future-vsm-map" class="vsm-host"></div>
+            </div>
           </div>
 
           <div class="panel">
@@ -518,6 +543,11 @@
         SimVSM Konstruksi · client-side only · merujuk kerangka Abduh (18 Nov 2026) dan
         Halpin &amp; Riggs Ch.14.3 · in-situ: data lapangan + kalibrasi; precast: literatur
       </p>
+      <p class="footer-stats" aria-live="polite">
+        Pengunjung: <strong id="stat-visits">—</strong> · Simulasi dijalankan: <strong id="stat-simulations">—</strong>
+      </p>
     </footer>
+
+    <div id="toast-region" class="toast-region" role="status" aria-live="polite"></div>
   </body>
 </html>

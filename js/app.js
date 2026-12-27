@@ -2,6 +2,8 @@
  * Navigasi & UI — SimVSM Konstruksi (Bahasa Indonesia)
  */
 (() => {
+  const SESSION_KEY = "simvsm-session-v1";
+
   const state = {
     caseId: null,
     view: "home", // home | current | future
@@ -13,8 +15,17 @@
       insitu: {},
       precast: {},
     },
+    drafts: {
+      insitu: null,
+      precast: null,
+    },
+    selectedByCase: {
+      insitu: null,
+      precast: null,
+    },
     draft: null,
     selectedScenario: null,
+    vsmCompareMode: false,
   };
 
   const $ = (sel, root = document) => root.querySelector(sel);
@@ -22,6 +33,86 @@
 
   function caseData() {
     return window.VSM_DATA.cases[state.caseId];
+  }
+
+  function saveSession() {
+    try {
+      const payload = {
+        runs: state.runs,
+        built: state.built,
+        drafts: state.drafts,
+        selectedByCase: state.selectedByCase,
+        vsmCompareMode: state.vsmCompareMode,
+      };
+      localStorage.setItem(SESSION_KEY, JSON.stringify(payload));
+    } catch {
+      /* abaikan bila storage penuh / mode privat */
+    }
+  }
+
+  function restoreSession() {
+    try {
+      const raw = localStorage.getItem(SESSION_KEY);
+      if (!raw) return;
+      const parsed = JSON.parse(raw);
+      if (!parsed || typeof parsed !== "object") return;
+      ["insitu", "precast"].forEach((cid) => {
+        if (parsed.runs && parsed.runs[cid] && typeof parsed.runs[cid] === "object") {
+          state.runs[cid] = parsed.runs[cid];
+        }
+        if (parsed.built && parsed.built[cid] && typeof parsed.built[cid] === "object") {
+          state.built[cid] = parsed.built[cid];
+        }
+        if (parsed.drafts && parsed.drafts[cid] && typeof parsed.drafts[cid] === "object") {
+          state.drafts[cid] = parsed.drafts[cid];
+        }
+        if (parsed.selectedByCase && typeof parsed.selectedByCase[cid] === "string") {
+          state.selectedByCase[cid] = parsed.selectedByCase[cid];
+        }
+      });
+      if (typeof parsed.vsmCompareMode === "boolean") {
+        state.vsmCompareMode = parsed.vsmCompareMode;
+      }
+    } catch {
+      /* abaikan data korup */
+    }
+  }
+
+  function showToast(message, { actionLabel, onAction, duration = 3600 } = {}) {
+    const region = $("#toast-region");
+    if (!region) return;
+    const toast = document.createElement("div");
+    toast.className = "toast";
+
+    const span = document.createElement("span");
+    span.textContent = message;
+    toast.appendChild(span);
+
+    if (actionLabel && typeof onAction === "function") {
+      const btn = document.createElement("button");
+      btn.type = "button";
+      btn.className = "toast-link";
+      btn.textContent = actionLabel;
+      btn.addEventListener("click", () => {
+        onAction();
+        dismiss();
+      });
+      toast.appendChild(btn);
+    }
+
+    let removed = false;
+    function dismiss() {
+      if (removed) return;
+      removed = true;
+      toast.classList.add("out");
+      setTimeout(() => toast.remove(), 220);
+    }
+
+    region.appendChild(toast);
+    while (region.children.length > 3) {
+      region.firstElementChild?.remove();
+    }
+    setTimeout(dismiss, duration);
   }
 
   /** Sync highlight: Beranda vs operasi (In-Situ/Precast) + tab Current/Future */
@@ -48,6 +139,7 @@
     if (view !== "home" && state.caseId) {
       if (view === "current") renderCurrentSetup();
       if (view === "future") {
+        renderPresets();
         renderWizard();
         renderCompare();
       }
@@ -97,20 +189,27 @@
   }
 
   function openCase(caseId, phase = "current") {
-    const switching = state.caseId !== caseId;
     state.caseId = caseId;
-    if (switching || !state.draft) {
-      state.draft = window.VSM_DATA.defaultFutureDraft(caseId);
+    if (!state.drafts[caseId]) {
+      state.drafts[caseId] = window.VSM_DATA.defaultFutureDraft(caseId);
     }
-    state.selectedScenario = null;
+    state.draft = state.drafts[caseId];
+    const savedSelected = state.selectedByCase[caseId];
+    if (savedSelected && state.runs[caseId]?.[savedSelected]) {
+      state.selectedScenario = savedSelected;
+    } else {
+      const nonCs = Object.keys(state.runs[caseId] || {}).filter((k) => k !== "CS");
+      state.selectedScenario = nonCs.length ? nonCs[nonCs.length - 1] : null;
+    }
     setView(phase === "future" ? "future" : "current");
   }
 
   function ensureDraft() {
     if (!state.caseId) return null;
-    if (!state.draft) {
-      state.draft = window.VSM_DATA.defaultFutureDraft(state.caseId);
+    if (!state.drafts[state.caseId]) {
+      state.drafts[state.caseId] = window.VSM_DATA.defaultFutureDraft(state.caseId);
     }
+    state.draft = state.drafts[state.caseId];
     return state.draft;
   }
 
@@ -153,7 +252,8 @@
       $("#current-vsm-map"),
       state.caseId,
       c.current,
-      hasRun ? state.runs[state.caseId].CS : null
+      hasRun ? state.runs[state.caseId].CS : null,
+      { isFuture: false }
     );
 
     if (hasRun) {
@@ -298,6 +398,57 @@
     return cardsHtml(items);
   }
 
+  function syncVsmCompareMode(result) {
+    $$("[data-vsm-mode]").forEach((btn) => {
+      const wantCompare = btn.dataset.vsmMode === "compare";
+      btn.classList.toggle("active", state.vsmCompareMode === wantCompare);
+    });
+
+    const csBlock = $("#future-vsm-cs-block");
+    const fsBlock = $("#future-vsm-fs-block");
+    const fsTag = $("#future-vsm-fs-tag");
+    const diffStrip = $("#future-vsm-diff");
+    if (!csBlock || !fsBlock || !fsTag || !diffStrip) return;
+
+    const csResult = result ? state.runs[result.caseId]?.CS : null;
+    const showCompare = !!(state.vsmCompareMode && result && csResult);
+
+    csBlock.classList.toggle("hidden", !showCompare);
+    diffStrip.classList.toggle("hidden", !showCompare);
+    fsTag.classList.toggle("hidden", !showCompare);
+    fsBlock.classList.toggle("vsm-compare-block", showCompare);
+    fsBlock.classList.toggle("is-fs", showCompare);
+
+    if (showCompare) {
+      fsTag.textContent = `Future State · ${result.scenarioNama}`;
+      const csScenario = window.VSM_SIM.getScenario(result.caseId, "CS");
+      window.VSM_MAP.mount(
+        $("#future-vsm-map-cs"),
+        result.caseId,
+        csScenario,
+        csResult,
+        { isFuture: false }
+      );
+
+      const f = window.VSM_DATA.formatNum;
+      const isPrecast = result.caseId === "precast";
+      const csProd = isPrecast
+        ? csResult.metrics.produktivitasPerJam
+        : csResult.metrics.produktivitas;
+      const fsProd = isPrecast
+        ? result.metrics.produktivitasPerJam
+        : result.metrics.produktivitas;
+      const unit = isPrecast ? "el/jam" : "kolom/hari";
+      const csVa = (csResult.metrics.vaRatio || 0) * 100;
+      const fsVa = (result.metrics.vaRatio || 0) * 100;
+      diffStrip.innerHTML =
+        `<span>Throughput: <strong>${f(csProd, 2)} → ${f(fsProd, 2)} ${unit}</strong></span>` +
+        `<span>Lead time: <strong>${f(csResult.metrics.leadTime, 1)} → ${f(result.metrics.leadTime, 1)} jam</strong></span>` +
+        `<span>Rasio VA: <strong>${f(csVa, 1)}% → ${f(fsVa, 1)}%</strong></span>` +
+        `<span>Bottleneck: <strong>${csResult.bottleneck} → ${result.bottleneck}</strong></span>`;
+    }
+  }
+
   function showRunResults(prefix, result) {
     const box = $(`#${prefix}-results`);
     box.classList.remove("hidden");
@@ -316,6 +467,13 @@
             ? `Kombinasi ${result.detail.crews} kru / ${result.detail.forms} form · output ${window.VSM_DATA.formatNum(result.metrics.produktivitasPerJam, 2)} elemen/jam`
             : `Warm-up ${result.metrics.warmupJam} jam + ukur ${result.metrics.horizonJam - result.metrics.warmupJam} jam · ${result.metrics.completed} kolom selesai · kalibrasi ${window.VSM_DATA.formatNum(result.metrics.kalibrasiJam, 1)} jam`;
       }
+      window.VSM_MAP.mount(
+        $("#current-vsm-map"),
+        result.caseId,
+        window.VSM_SIM.getScenario(result.caseId, "CS"),
+        result,
+        { isFuture: false }
+      );
     }
     if (prefix === "future") {
       $("#future-result-title").textContent = `Hasil — ${result.scenarioNama}`;
@@ -330,17 +488,11 @@
           $("#future-vsm-map"),
           result.caseId,
           scenario,
-          result
+          result,
+          { isFuture: true }
         );
       }
-    }
-    if (prefix === "current") {
-      window.VSM_MAP.mount(
-        $("#current-vsm-map"),
-        result.caseId,
-        window.VSM_SIM.getScenario(result.caseId, "CS"),
-        result
-      );
+      syncVsmCompareMode(result);
     }
     const chartPrefix = prefix === "current" ? "cs" : "fs";
     requestAnimationFrame(() => {
@@ -374,11 +526,12 @@
       window.VSM_SIM.run(state.caseId, scenario)
     );
     state.runs[state.caseId].CS = result;
+    saveSession();
+    window.VSM_STATS?.recordSimulation?.();
     $("#current-status").textContent = "Sudah dijalankan";
-    $("#current-status").className = "status-pill done";
+    $("#current-status").className = `status-pill done`;
     $("#btn-to-future").disabled = false;
     showRunResults("current", result);
-    // Setelah run: arahkan perhatian ke interpretasi
     const interpret = $("#current-interpret");
     if (interpret) {
       interpret.closest(".panel")?.scrollIntoView({
@@ -457,9 +610,67 @@
     }
   }
 
+  /** Preset Skenario Kelas (A–D / P1–P4 dari data.js) */
+  function renderPresets() {
+    const host = $("#future-preset-bar");
+    const c = caseData();
+    if (!host || !c) return;
+    const rp = window.VSM_DATA.formatRp;
+    const list = c.scenarios || [];
+    host.innerHTML = list
+      .map((s) => {
+        const active = state.selectedScenario === s.id;
+        const ran = !!state.runs[state.caseId]?.[s.id];
+        const invText = s.investasi > 0 ? rp(s.investasi) : "Investasi Rp 0";
+        return `
+          <button type="button" class="preset-btn${active ? " active" : ""}" data-preset-id="${s.id}">
+            <span class="preset-head">
+              <span class="preset-id">Skenario ${s.id}${ran ? " · sudah diuji" : ""}</span>
+              <span class="preset-inv">${invText}</span>
+            </span>
+            <span class="preset-name">${s.nama}</span>
+            <span class="preset-desc">${s.deskripsi}</span>
+          </button>`;
+      })
+      .join("");
+  }
+
+  async function runPresetScenario(presetId) {
+    const c = caseData();
+    if (!c) return;
+    const preset = (c.scenarios || []).find((s) => s.id === presetId);
+    if (!preset) return;
+
+    if (!state.runs[state.caseId].CS) {
+      const cs = await withLoading("future-loading", () =>
+        window.VSM_SIM.run(state.caseId, c.current)
+      );
+      state.runs[state.caseId].CS = cs;
+    }
+
+    const result = await withLoading("future-loading", () =>
+      window.VSM_SIM.run(state.caseId, preset)
+    );
+    state.built[state.caseId][preset.id] = preset;
+    state.runs[state.caseId][preset.id] = result;
+    state.selectedScenario = preset.id;
+    state.selectedByCase[state.caseId] = preset.id;
+    saveSession();
+    window.VSM_STATS?.recordSimulation?.();
+
+    renderPresets();
+    showRunResults("future", result);
+    renderCompare();
+    showToast(`Preset ${preset.id} (${preset.nama}) masuk ke tabel banding.`, {
+      actionLabel: "Lihat tabel",
+      onAction: () =>
+        $("#compare-panel")?.scrollIntoView({ behavior: "smooth", block: "start" }),
+    });
+  }
+
   let previewTimer = null;
 
-  function renderWizard() {
+  function renderWizard({ skipResults = false } = {}) {
     const c = caseData();
     const draft = ensureDraft();
     if (!c || !draft) return;
@@ -512,11 +723,13 @@
         : `Geser / pilih opsi → lihat grafik pratinjau → tetapkan bila jumlah/kebijakan sudah dipilih.`;
     }
 
-    const lastId = state.selectedScenario;
-    if (lastId && state.runs[state.caseId][lastId]) {
-      showRunResults("future", state.runs[state.caseId][lastId]);
-    } else {
-      $("#future-results").classList.add("hidden");
+    if (!skipResults) {
+      const lastId = state.selectedScenario;
+      if (lastId && state.runs[state.caseId][lastId]) {
+        showRunResults("future", state.runs[state.caseId][lastId]);
+      } else {
+        $("#future-results").classList.add("hidden");
+      }
     }
 
     scheduleWizardPreview();
@@ -688,6 +901,7 @@
         state.caseId,
         caseData().current
       );
+      saveSession();
     }
     const cs = state.runs[state.caseId].CS;
     const caseGuide = window.VSM_DATA.FUTURE_GUIDE[state.caseId];
@@ -775,7 +989,6 @@
         lead.push(r.metrics.leadTime);
       });
 
-      // selected = current policy combo as last synthetic? Mark "kombinasi saat ini"
       const cur = window.VSM_SIM.run(state.caseId, draftScenarioPeek());
       labels.push("Kombinasi saat ini");
       prod.push(
@@ -853,39 +1066,87 @@
     state.built[state.caseId][id] = scenario;
     state.runs[state.caseId][id] = result;
     state.selectedScenario = id;
+    state.selectedByCase[state.caseId] = id;
     if (!draft.confirmed) draft.confirmed = {};
     draft.confirmed[draft.step] = true;
-
-    showRunResults("future", result);
-    renderCompare();
 
     if (advance) {
       if (draft.step >= 3) draft.step = 1;
       else draft.step += 1;
     }
-    renderWizard();
+
+    saveSession();
+    window.VSM_STATS?.recordSimulation?.();
+
+    renderPresets();
+    showRunResults("future", result);
+    renderCompare();
+    renderWizard({ skipResults: true });
+
+    showToast(`Skenario ${id} (${scenario.nama}) masuk ke tabel banding.`, {
+      actionLabel: "Lihat tabel",
+      onAction: () =>
+        $("#compare-panel")?.scrollIntoView({ behavior: "smooth", block: "start" }),
+    });
   }
 
   function wizardResetDraft() {
     if (!state.caseId) return;
-    state.draft = window.VSM_DATA.defaultFutureDraft(state.caseId);
+    state.drafts[state.caseId] = window.VSM_DATA.defaultFutureDraft(state.caseId);
+    state.draft = state.drafts[state.caseId];
+    saveSession();
     window.VSM_CHARTS.destroy("sens-wizard-sens-chart");
-    renderWizard();
+    renderWizard({ skipResults: true });
+  }
+
+  function deltaSpan(text, tone) {
+    const cls = tone ? `cell-delta ${tone}` : "cell-delta";
+    return `<span class="${cls}">${text}</span>`;
+  }
+
+  function formatPctDelta(baseVal, curVal, higherIsBetter) {
+    if (!baseVal || Math.abs(baseVal) < 1e-9) return "";
+    const diff = curVal - baseVal;
+    if (Math.abs(diff) < 1e-6) return deltaSpan("0%", "");
+    const pct = (diff / baseVal) * 100;
+    const sign = pct > 0 ? "+" : "";
+    const good = higherIsBetter ? diff > 0 : diff < 0;
+    return deltaSpan(`${sign}${window.VSM_DATA.formatNum(pct, 1)}%`, good ? "pos" : "neg");
+  }
+
+  function formatLeadDelta(baseLt, curLt) {
+    const diff = curLt - baseLt;
+    if (Math.abs(diff) < 0.05) return deltaSpan("0,0 jam", "");
+    const sign = diff > 0 ? "+" : "";
+    const pct = baseLt > 0 ? (diff / baseLt) * 100 : 0;
+    const pctSign = pct > 0 ? "+" : "";
+    const tone = diff < 0 ? "pos" : "neg";
+    return deltaSpan(
+      `${sign}${window.VSM_DATA.formatNum(diff, 1)} jam (${pctSign}${window.VSM_DATA.formatNum(pct, 0)}%)`,
+      tone
+    );
+  }
+
+  function formatVaDelta(baseVaPct, curVaPct) {
+    const diff = curVaPct - baseVaPct;
+    if (Math.abs(diff) < 0.05) return deltaSpan("0,0 pp", "");
+    const sign = diff > 0 ? "+" : "";
+    return deltaSpan(`${sign}${window.VSM_DATA.formatNum(diff, 1)} pp`, diff > 0 ? "pos" : "neg");
+  }
+
+  function formatWipDelta(baseWip, curWip) {
+    const diff = curWip - baseWip;
+    if (Math.abs(diff) < 0.01) return deltaSpan("0,00", "");
+    const sign = diff > 0 ? "+" : "";
+    return deltaSpan(`${sign}${window.VSM_DATA.formatNum(diff, 2)}`, diff < 0 ? "pos" : "");
   }
 
   function renderCompare() {
     const runs = state.runs[state.caseId];
     if (!runs) return;
-    const ordered = [];
-    if (runs.CS) ordered.push(runs.CS);
-    Object.keys(runs)
-      .filter((k) => k !== "CS")
-      .sort((a, b) => {
-        const na = parseInt(String(a).replace(/\D/g, ""), 10) || 0;
-        const nb = parseInt(String(b).replace(/\D/g, ""), 10) || 0;
-        return na - nb || String(a).localeCompare(String(b));
-      })
-      .forEach((k) => ordered.push(runs[k]));
+    const ordered = window.VSM_COACH
+      ? window.VSM_COACH.orderedRuns(runs)
+      : Object.values(runs);
 
     if (ordered.length < 1) {
       $("#compare-empty").classList.remove("hidden");
@@ -893,12 +1154,11 @@
       return;
     }
 
-    $("#compare-empty").classList.toggle("hidden", ordered.length >= 1);
     $("#compare-content").classList.remove("hidden");
     if (ordered.length === 1 && !Object.keys(runs).some((k) => k !== "CS")) {
       $("#compare-empty").classList.remove("hidden");
       $("#compare-empty").textContent =
-        "Current State sudah ada. Jalankan minimal satu skenario Future State untuk membandingkan.";
+        "Current State sudah ada. Jalankan minimal satu skenario Future State atau Preset untuk membandingkan.";
     } else {
       $("#compare-empty").classList.add("hidden");
     }
@@ -906,11 +1166,13 @@
     const isPrecast = state.caseId === "precast";
     const f = window.VSM_DATA.formatNum;
     const rp = window.VSM_DATA.formatRp;
+    const cs = runs.CS || null;
 
     const headers = [
       "Skenario",
       isPrecast ? "Prod. (el/jam)" : "Prod. (kolom/hari)",
       "Lead time (jam)",
+      "Rasio VA (%)",
       "Utilisasi utama (%)",
       "WIP rata-rata",
       "Biaya operasi",
@@ -924,44 +1186,98 @@
 
     const prodKey = (r) =>
       isPrecast ? r.metrics.produktivitasPerJam : r.metrics.produktivitas;
+    const vaKey = (r) => (r.metrics.vaRatio || 0) * 100;
+
     const prods = ordered.map(prodKey);
     const leads = ordered.map((r) => r.metrics.leadTime);
-    const utils = ordered.map((r) => r.metrics.utilisasi.utama);
+    const vas = ordered.map(vaKey);
     const prices = ordered.map((r) => r.metrics.unitPrice);
 
+    const multi = ordered.length >= 2;
     const bestProd = Math.max(...prods);
+    const worstProd = Math.min(...prods);
     const bestLead = Math.min(...leads);
+    const worstLead = Math.max(...leads);
+    const bestVa = Math.max(...vas);
+    const worstVa = Math.min(...vas);
     const positivePrices = prices.filter((p) => p > 0);
     const bestPrice = positivePrices.length ? Math.min(...positivePrices) : 0;
+    const worstPrice = positivePrices.length ? Math.max(...positivePrices) : 0;
+
+    const csProd = cs ? prodKey(cs) : null;
+    const csLead = cs ? cs.metrics.leadTime : null;
+    const csVa = cs ? vaKey(cs) : null;
+    const csWip = cs ? cs.metrics.wipRata : null;
+    const csPrice = cs ? cs.metrics.unitPrice : null;
 
     const tbody = $("#compare-table tbody");
     tbody.innerHTML = ordered
       .map((r) => {
+        const isCsRow = r.scenarioId === "CS";
         const p = prodKey(r);
-        const pCls = p === bestProd ? "best" : p === Math.min(...prods) ? "worst" : "";
+        const va = vaKey(r);
+        const pCls =
+          multi && bestProd !== worstProd
+            ? p === bestProd
+              ? "best"
+              : p === worstProd
+                ? "worst"
+                : ""
+            : "";
         const lCls =
-          r.metrics.leadTime === bestLead
-            ? "best"
-            : r.metrics.leadTime === Math.max(...leads)
-              ? "worst"
-              : "";
-        // Utilisasi tidak di-highlight: 100% sering berarti bottleneck, bukan "terbaik".
+          multi && bestLead !== worstLead
+            ? r.metrics.leadTime === bestLead
+              ? "best"
+              : r.metrics.leadTime === worstLead
+                ? "worst"
+                : ""
+            : "";
+        const vCls =
+          multi && bestVa !== worstVa
+            ? va === bestVa
+              ? "best"
+              : va === worstVa
+                ? "worst"
+                : ""
+            : "";
         const prCls =
-          bestPrice > 0 && r.metrics.unitPrice === bestPrice
-            ? "best"
-            : r.metrics.unitPrice === Math.max(...prices)
-              ? "worst"
-              : "";
+          multi && bestPrice > 0 && bestPrice !== worstPrice
+            ? r.metrics.unitPrice === bestPrice
+              ? "best"
+              : r.metrics.unitPrice === worstPrice
+                ? "worst"
+                : ""
+            : "";
 
+        const showDelta = !isCsRow && cs;
         return `<tr>
-          <td>${r.scenarioNama}</td>
-          <td class="${pCls}">${f(p, 2)}</td>
-          <td class="${lCls}">${f(r.metrics.leadTime, 1)}</td>
+          <td>
+            <span class="cell-main">${r.scenarioNama}</span>
+            ${isCsRow ? deltaSpan("baseline", "") : ""}
+          </td>
+          <td class="${pCls}">
+            <span class="cell-main">${f(p, 2)}</span>
+            ${showDelta ? formatPctDelta(csProd, p, true) : ""}
+          </td>
+          <td class="${lCls}">
+            <span class="cell-main">${f(r.metrics.leadTime, 1)}</span>
+            ${showDelta ? formatLeadDelta(csLead, r.metrics.leadTime) : ""}
+          </td>
+          <td class="${vCls}">
+            <span class="cell-main">${f(va, 1)}%</span>
+            ${showDelta ? formatVaDelta(csVa, va) : ""}
+          </td>
           <td>${f(r.metrics.utilisasi.utama, 1)}</td>
-          <td>${f(r.metrics.wipRata, 2)}</td>
+          <td>
+            <span class="cell-main">${f(r.metrics.wipRata, 2)}</span>
+            ${showDelta ? formatWipDelta(csWip, r.metrics.wipRata) : ""}
+          </td>
           <td>${rp(r.metrics.biayaOperasi)}</td>
           <td>${rp(r.metrics.investasi)}</td>
-          <td class="${prCls}">${rp(r.metrics.unitPrice)}</td>
+          <td class="${prCls}">
+            <span class="cell-main">${rp(r.metrics.unitPrice)}</span>
+            ${showDelta ? formatPctDelta(csPrice, r.metrics.unitPrice, false) : ""}
+          </td>
           <td style="text-align:left">${r.bottleneck}</td>
         </tr>`;
       })
@@ -976,19 +1292,27 @@
     if (!state.caseId) return;
     state.runs[state.caseId] = {};
     state.built[state.caseId] = {};
+    state.drafts[state.caseId] = window.VSM_DATA.defaultFutureDraft(state.caseId);
+    state.draft = state.drafts[state.caseId];
     state.selectedScenario = null;
+    state.selectedByCase[state.caseId] = null;
+    saveSession();
     $("#future-results").classList.add("hidden");
     $("#current-results").classList.add("hidden");
     if (state.view === "current") renderCurrentSetup();
     if (state.view === "future") {
+      renderPresets();
       renderWizard();
       renderCompare();
     }
     refreshGuide();
+    showToast("Hasil simulasi operasi ini telah direset.");
   }
 
   // Events — delegation agar tetap hidup meski DOM diganti / init terlambat
   function bindUi() {
+    restoreSession();
+
     document.body.addEventListener("click", (e) => {
       const openBtn = e.target.closest("[data-open-case]");
       if (openBtn) {
@@ -1022,12 +1346,31 @@
         return;
       }
 
+      const presetBtn = e.target.closest("[data-preset-id]");
+      if (presetBtn) {
+        runPresetScenario(presetBtn.dataset.presetId);
+        return;
+      }
+
+      const vsmModeBtn = e.target.closest("[data-vsm-mode]");
+      if (vsmModeBtn) {
+        state.vsmCompareMode = vsmModeBtn.dataset.vsmMode === "compare";
+        saveSession();
+        const curRes =
+          state.caseId && state.selectedScenario
+            ? state.runs[state.caseId]?.[state.selectedScenario]
+            : null;
+        syncVsmCompareMode(curRes);
+        return;
+      }
+
       const wizStep = e.target.closest("[data-wizard-step]");
       if (wizStep) {
         const draft = ensureDraft();
         if (!draft) return;
         draft.step = Number(wizStep.dataset.wizardStep);
-        renderWizard();
+        saveSession();
+        renderWizard({ skipResults: true });
         return;
       }
 
@@ -1112,7 +1455,8 @@
         draft.unlocked = [...set];
         draft.confirmed = draft.confirmed || {};
         draft.confirmed[1] = false;
-        renderWizard();
+        saveSession();
+        renderWizard({ skipResults: true });
         return;
       }
 
@@ -1134,6 +1478,7 @@
         const label = document.querySelector(`[data-res-val="${key}"]`);
         if (label) label.textContent = String(v);
         if (meta.allowed && Number(res.value) !== v) res.value = String(v);
+        saveSession();
         scheduleWizardPreview();
         return;
       }
@@ -1143,6 +1488,7 @@
         draft.policies[policy.dataset.policy] = policy.checked;
         draft.confirmed = draft.confirmed || {};
         draft.confirmed[2] = false;
+        saveSession();
         scheduleWizardPreview();
         return;
       }
@@ -1152,6 +1498,7 @@
         draft.processPreset = proc.dataset.process;
         draft.confirmed = draft.confirmed || {};
         draft.confirmed[3] = false;
+        saveSession();
         scheduleWizardPreview();
       }
     });

@@ -297,6 +297,126 @@ const pFsSvg = M.renderSvg(pFsMapModel);
 assert(pFsSvg.includes("vsm-kaizen"), "Peta precast Future menampilkan Kaizen burst");
 assert(pFsSvg.includes("PULL FORM"), "Peta precast prioritas pull menampilkan panah Pull");
 
+// --- Displayed Lead-Time Ladder totals match every preset, after rounding ---
+function displayedNumber(value) {
+  return Number(value.replace(/\./g, "").replace(",", "."));
+}
+
+function checkDisplayedLadder(svg, label) {
+  const leadMatch = svg.match(/Lead time ([\d.,]+) jam · NVA ([\d.,]+) jam/);
+  const vaMatch = svg.match(/>VA ([\d.,]+) jam · rasio/);
+  const nvaSegments = Array.from(
+    svg.matchAll(/data-ladder-segment="nva"[^>]*>([\d.,]+) j<\/text>/g),
+    (match) => displayedNumber(match[1])
+  );
+  const vaSegments = Array.from(
+    svg.matchAll(/data-ladder-segment="va"[^>]*>([\d.,]+) j<\/text>/g),
+    (match) => displayedNumber(match[1])
+  );
+  assert(leadMatch && vaMatch, `${label}: header ladder ditemukan`);
+  assert(nvaSegments.length > 0 && vaSegments.length > 0, `${label}: segmen ladder ditemukan`);
+  const nvaTotal = displayedNumber(leadMatch[2]);
+  const vaTotal = displayedNumber(vaMatch[1]);
+  const leadTotal = displayedNumber(leadMatch[1]);
+  almost(nvaSegments.reduce((sum, value) => sum + value, 0), nvaTotal, 1e-9, `${label}: total segmen NVA tampil`);
+  almost(vaSegments.reduce((sum, value) => sum + value, 0), vaTotal, 1e-9, `${label}: total segmen VA tampil`);
+  almost(nvaTotal + vaTotal, leadTotal, 1e-9, `${label}: NVA + VA tampil = lead time`);
+}
+
+function linearChannel(value) {
+  const channel = parseInt(value, 16) / 255;
+  return channel <= 0.04045 ? channel / 12.92 : ((channel + 0.055) / 1.055) ** 2.4;
+}
+
+function contrastRatio(hexA, hexB) {
+  function luminance(hex) {
+    const channels = hex.match(/[0-9a-f]{2}/gi).map(linearChannel);
+    return 0.2126 * channels[0] + 0.7152 * channels[1] + 0.0722 * channels[2];
+  }
+  const [lighter, darker] = [luminance(hexA), luminance(hexB)].sort((a, b) => b - a);
+  return (lighter + 0.05) / (darker + 0.05);
+}
+
+assert(contrastRatio("#ffffff", "#8a5208") >= 4.5, "Badge bottleneck lolos kontras 4,5:1");
+assert(csSvg.includes('fill="#8a5208"'), "Badge bottleneck memakai warna kontras");
+
+D.cases.insitu.scenarios.forEach((scenario) => {
+  const result = S.run("insitu", scenario);
+  const model = M.buildInsituMap(scenario, result.metrics, {
+    bottleneck: result.bottleneck,
+    isFuture: true,
+  });
+  checkDisplayedLadder(M.renderSvg(model), `In-situ ${scenario.id}`);
+});
+
+D.cases.precast.scenarios.forEach((scenario) => {
+  const result = S.run("precast", scenario);
+  const model = M.buildPrecastMap(
+    scenario,
+    result.metrics,
+    D.cases.precast.tables,
+    result.detail,
+    { bottleneck: result.bottleneck, isFuture: true }
+  );
+  checkDisplayedLadder(M.renderSvg(model), `Precast ${scenario.id}`);
+});
+
+// --- Corrupt and unknown localStorage sessions are discarded safely ---
+const SESSION_KEY = "simvsm-session-v1";
+const corruptSession = loadApp("{");
+assert(corruptSession.localStorage.getItem(SESSION_KEY) === null, "Session JSON rusak dibuang");
+
+const unknownVersion = loadApp({ schemaVersion: 999 });
+assert(unknownVersion.localStorage.getItem(SESSION_KEY) === null, "Versi skema tak dikenal dibuang");
+
+const malformedSession = loadApp({
+  schemaVersion: 1,
+  runs: { insitu: { CS: {} }, precast: "rusak" },
+  built: { insitu: { F1: [] } },
+  drafts: { insitu: { step: "salah" }, precast: [] },
+  selectedByCase: { insitu: "CS" },
+  vsmCompareMode: "ya",
+});
+const cleanedSession = JSON.parse(malformedSession.localStorage.getItem(SESSION_KEY));
+assert(Object.keys(cleanedSession.runs.insitu).length === 0, "Run berbentuk salah diabaikan");
+assert(Object.keys(cleanedSession.runs.precast).length === 0, "Bucket run rusak diabaikan");
+assert(Object.keys(cleanedSession.built.insitu).length === 0, "Skenario tersimpan rusak diabaikan");
+assert(cleanedSession.drafts.insitu === null, "Draft rusak diabaikan");
+assert(cleanedSession.selectedByCase.insitu === null, "Pilihan tanpa run valid diabaikan");
+
+// --- Reset clears persisted runs only for the active operation ---
+const resetWindow = loadApp({
+  schemaVersion: 1,
+  runs: { insitu: { CS: cs }, precast: { CS: pCs } },
+  built: { insitu: {}, precast: {} },
+  drafts: {
+    insitu: D.defaultFutureDraft("insitu"),
+    precast: D.defaultFutureDraft("precast"),
+  },
+  selectedByCase: { insitu: null, precast: null },
+  vsmCompareMode: false,
+});
+const clickHandler = resetWindow.document.body.listeners.click;
+clickHandler({
+  target: {
+    closest(selector) {
+      return selector === "[data-open-case]"
+        ? { dataset: { openCase: "insitu" } }
+        : null;
+    },
+  },
+});
+clickHandler({
+  target: {
+    closest(selector) {
+      return selector === "#btn-reset-runs" ? {} : null;
+    },
+  },
+});
+const afterReset = JSON.parse(resetWindow.localStorage.getItem(SESSION_KEY));
+assert(Object.keys(afterReset.runs.insitu).length === 0, "Reset menghapus run operasi aktif");
+assert(afterReset.runs.precast.CS.caseId === "precast", "Reset mempertahankan operasi lain");
+
 // --- Stats module: Node-safe (tanpa network call) & konfigurasi tepat ---
 const ST = W.VSM_STATS;
 assert(ST && ST.NAMESPACE === "simvsm-konstruksi-m46d45", "Stats namespace tepat");

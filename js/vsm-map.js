@@ -17,6 +17,44 @@ window.VSM_MAP = (() => {
 
   const fNum = (n, d = 1) => window.VSM_DATA.formatNum(n, d);
 
+  function displayedTenths(value) {
+    const formatted = fNum(value, 1).replace(/\./g, "").replace(",", ".");
+    return Math.round(Number(formatted) * 10);
+  }
+
+  function displayedLadderTotals(model) {
+    const leadTime = displayedTenths(model.leadTime);
+    const processTime = displayedTenths(model.processTime);
+    return {
+      leadTime,
+      processTime,
+      nvaTotal: leadTime - processTime,
+    };
+  }
+
+  function roundedSegments(values, targetTenths) {
+    const segments = values.map(displayedTenths);
+    if (!segments.length) return [];
+
+    let last = targetTenths - segments.slice(0, -1).reduce((sum, value) => sum + value, 0);
+    if (last < 0) {
+      let excess = -last;
+      for (let i = segments.length - 2; i >= 0 && excess > 0; i -= 1) {
+        const adjustment = Math.min(segments[i], excess);
+        segments[i] -= adjustment;
+        excess -= adjustment;
+      }
+      last = targetTenths - segments.slice(0, -1).reduce((sum, value) => sum + value, 0);
+    }
+    segments[segments.length - 1] = last;
+    return segments.map((value) => value / 10);
+  }
+
+  function ladderCaption(leadTime, processTime, note = "") {
+    const totals = displayedLadderTotals({ leadTime, processTime });
+    return `Tangga NVA/VA (Rother & Shook): NVA ${fNum(totals.nvaTotal / 10, 1)} jam${note} + VA ${fNum(totals.processTime / 10, 1)} jam = LT ${fNum(totals.leadTime / 10, 1)} jam`;
+  }
+
   function esc(s) {
     return String(s)
       .replace(/&/g, "&amp;")
@@ -486,10 +524,13 @@ window.VSM_MAP = (() => {
         va: s.ct,
         nva: i === 0 ? 0 : gapNva[i - 1] || 0,
       })),
-      timelineCaption:
+      timelineCaption: ladderCaption(
+        leadTime,
+        processTime,
         kalibJam > 0
-          ? `Tangga NVA/VA (Rother & Shook): NVA ${fNum(nvaTotal, 1)} jam (termasuk tunggu kalibrasi/curing ${fNum(kalibJam, 1)} jam) + VA ${fNum(processTime, 1)} jam = LT ${fNum(leadTime, 1)} jam`
-          : `Tangga NVA/VA (Rother & Shook): NVA ${fNum(nvaTotal, 1)} jam + VA ${fNum(processTime, 1)} jam = LT ${fNum(leadTime, 1)} jam`,
+          ? ` (termasuk tunggu kalibrasi/curing ${fNum(kalibJam, 1)} jam)`
+          : ""
+      ),
       taktNote:
         outAktual != null
           ? `Sumber: ${sumber} · output aktual ≈ ${fNum(outAktual, 1)} kolom/hari · takt ${fNum(taktJam, 1)} jam/kolom`
@@ -649,7 +690,11 @@ window.VSM_MAP = (() => {
         va: s.ct,
         nva: i === 0 ? entryNva : gapNva[i - 1] || 0,
       })),
-      timelineCaption: `Tangga NVA/VA (Rother & Shook): NVA ${fNum(nvaTotal, 1)} jam (startup & delay antrean) + VA ${fNum(processTime, 1)} jam = LT ${fNum(leadTime, 1)} jam`,
+      timelineCaption: ladderCaption(
+        leadTime,
+        processTime,
+        " (startup & delay antrean)"
+      ),
       taktNote: `Literatur Halpin · ${fNum(metrics?.produktivitasPerJam ?? tables?.productivity?.[crews]?.[forms] ?? 0, 2)} elemen/jam · takt ${fNum(taktJam * 60, 1)} menit/elemen`,
     };
   }
@@ -728,9 +773,9 @@ window.VSM_MAP = (() => {
     const tlHeaderY = 352;
     const tlX0 = boxX(0);
     const tlX1 = boxX(n - 1) + boxW;
-    const nvaTotal = model.nvaTotal ?? Math.max(0, model.leadTime - model.processTime);
-    svg += `<text x="${tlX0}" y="${tlHeaderY}" font-size="10" font-weight="700" fill="${INK}">Lead time ${fNum(model.leadTime, 1)} jam · NVA ${fNum(nvaTotal, 1)} jam</text>`;
-    svg += `<text x="${tlX1}" y="${tlHeaderY}" text-anchor="end" font-size="10" font-weight="700" fill="${TEAL}">VA ${fNum(model.processTime, 1)} jam · rasio ${fNum(model.vaRatio * 100, 1)}%</text>`;
+    const totals = displayedLadderTotals(model);
+    svg += `<text x="${tlX0}" y="${tlHeaderY}" font-size="10" font-weight="700" fill="${INK}">Lead time ${fNum(totals.leadTime / 10, 1)} jam · NVA ${fNum(totals.nvaTotal / 10, 1)} jam</text>`;
+    svg += `<text x="${tlX1}" y="${tlHeaderY}" text-anchor="end" font-size="10" font-weight="700" fill="${TEAL}">VA ${fNum(totals.processTime / 10, 1)} jam · rasio ${fNum(model.vaRatio * 100, 1)}%</text>`;
     svg += staircaseTimeline(model, { boxX, boxW, yTop: 386, yBot: 418 });
     svg += `</svg>`;
     return svg;
@@ -769,8 +814,18 @@ window.VSM_MAP = (() => {
     const gapTags = model.gapTags || [];
     const entryNva = model.entryNva || 0;
     const entryTag = model.entryNvaTag || "";
+    const totals = displayedLadderTotals(model);
+    const displayedNva = roundedSegments(
+      [entryNva, ...gapNva],
+      totals.nvaTotal
+    );
+    const displayedVa = roundedSegments(
+      steps.map((step) => step.ct),
+      totals.processTime
+    );
+    const displayedEntryNva = displayedNva[0] || 0;
     const firstX = boxX(0);
-    const entryW = entryNva > 0.05 ? 62 : 0;
+    const entryW = displayedEntryNva > 0 ? 62 : 0;
     const axisLabelX = firstX - entryW - 8;
 
     let out = "";
@@ -783,7 +838,7 @@ window.VSM_MAP = (() => {
       const ex0 = firstX - entryW;
       out += `<line x1="${ex0}" y1="${yTop}" x2="${firstX}" y2="${yTop}" stroke="${AMBER}" stroke-width="2.4"/>`;
       out += `<line x1="${firstX}" y1="${yTop}" x2="${firstX}" y2="${yBot}" stroke="${INK}" stroke-width="1.2"/>`;
-      out += `<text x="${(ex0 + firstX) / 2}" y="${yTop - 13}" text-anchor="middle" font-size="8.5" font-weight="700" fill="${AMBER_DARK}">${fNum(entryNva, 1)} j</text>`;
+      out += `<text data-ladder-segment="nva" x="${(ex0 + firstX) / 2}" y="${yTop - 13}" text-anchor="middle" font-size="8.5" font-weight="700" fill="${AMBER_DARK}">${fNum(displayedEntryNva, 1)} j</text>`;
       if (entryTag) {
         out += `<text x="${(ex0 + firstX) / 2}" y="${yTop - 3}" text-anchor="middle" font-size="7.5" fill="${MUTED}">${esc(entryTag)}</text>`;
       }
@@ -796,25 +851,25 @@ window.VSM_MAP = (() => {
 
       // Segmen VA (elevasi bawah, sejajar process box)
       out += `<line x1="${x0}" y1="${yBot}" x2="${x1}" y2="${yBot}" stroke="${TEAL}" stroke-width="3.2"/>`;
-      out += `<text x="${cx}" y="${yBot + 14}" text-anchor="middle" font-size="9" font-weight="700" fill="${TEAL}">${fNum(step.ct, 1)} j</text>`;
+      out += `<text data-ladder-segment="va" x="${cx}" y="${yBot + 14}" text-anchor="middle" font-size="9" font-weight="700" fill="${TEAL}">${fNum(displayedVa[i], 1)} j</text>`;
 
       if (i < n - 1) {
         const nextX0 = boxX(i + 1);
         const gCx = (x1 + nextX0) / 2;
-        const nva = gapNva[i] || 0;
+        const nva = displayedNva[i + 1] || 0;
         const tag = gapTags[i] || "";
 
         // Risers vertikal + plateau NVA atas
         out += `<line x1="${x1}" y1="${yBot}" x2="${x1}" y2="${yTop}" stroke="${INK}" stroke-width="1.2"/>`;
         if (nva >= 0.05) {
           out += `<line x1="${x1}" y1="${yTop}" x2="${nextX0}" y2="${yTop}" stroke="${AMBER}" stroke-width="2.6"/>`;
-          out += `<text x="${gCx}" y="${yTop - (tag ? 13 : 6)}" text-anchor="middle" font-size="8.5" font-weight="700" fill="${AMBER_DARK}">${fNum(nva, 1)} j</text>`;
+          out += `<text data-ladder-segment="nva" x="${gCx}" y="${yTop - (tag ? 13 : 6)}" text-anchor="middle" font-size="8.5" font-weight="700" fill="${AMBER_DARK}">${fNum(nva, 1)} j</text>`;
           if (tag) {
             out += `<text x="${gCx}" y="${yTop - 3}" text-anchor="middle" font-size="7.5" fill="${MUTED}">${esc(tag)}</text>`;
           }
         } else {
           out += `<line x1="${x1}" y1="${yTop}" x2="${nextX0}" y2="${yTop}" stroke="${MUTED}" stroke-width="1.1" stroke-dasharray="3 2"/>`;
-          out += `<text x="${gCx}" y="${yTop - 5}" text-anchor="middle" font-size="8" fill="${MUTED}">0 j</text>`;
+          out += `<text data-ladder-segment="nva" x="${gCx}" y="${yTop - 5}" text-anchor="middle" font-size="8" fill="${MUTED}">${fNum(nva, 1)} j</text>`;
         }
         out += `<line x1="${nextX0}" y1="${yTop}" x2="${nextX0}" y2="${yBot}" stroke="${INK}" stroke-width="1.2"/>`;
       }
@@ -839,7 +894,7 @@ window.VSM_MAP = (() => {
       const bx = x + w - bw - 4;
       const by = y + h - 15;
       badge = `
-        <rect x="${bx}" y="${by}" width="${bw}" height="12" rx="6" fill="${AMBER}"/>
+        <rect x="${bx}" y="${by}" width="${bw}" height="12" rx="6" fill="#8a5208"/>
         <text x="${bx + bw / 2}" y="${by + 9}" text-anchor="middle" font-size="7" font-weight="700" letter-spacing="0.4" fill="#ffffff">BOTTLENECK</text>`;
     }
     return `

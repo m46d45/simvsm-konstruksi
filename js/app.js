@@ -3,6 +3,7 @@
  */
 (() => {
   const SESSION_KEY = "simvsm-session-v1";
+  const SESSION_SCHEMA_VERSION = 1;
 
   const state = {
     caseId: null,
@@ -35,9 +36,162 @@
     return window.VSM_DATA.cases[state.caseId];
   }
 
+  function isRecord(value) {
+    return value !== null && typeof value === "object" && !Array.isArray(value);
+  }
+
+  function isSafeStoredValue(value, depth = 0) {
+    if (depth > 20) return false;
+    if (value === null || typeof value === "string" || typeof value === "boolean") {
+      return true;
+    }
+    if (typeof value === "number") return Number.isFinite(value);
+    if (Array.isArray(value)) {
+      return value.every((item) => isSafeStoredValue(item, depth + 1));
+    }
+    if (!isRecord(value)) return false;
+    return Object.entries(value).every(
+      ([key, item]) =>
+        key !== "__proto__" &&
+        key !== "constructor" &&
+        key !== "prototype" &&
+        isSafeStoredValue(item, depth + 1)
+    );
+  }
+
+  function isKnownScenarioId(caseId, scenarioId) {
+    return (
+      scenarioId === "CS" ||
+      window.VSM_DATA.cases[caseId].scenarios.some((scenario) => scenario.id === scenarioId) ||
+      /^F\d+$/.test(scenarioId)
+    );
+  }
+
+  function isValidRun(result, caseId, scenarioId) {
+    if (
+      !isRecord(result) ||
+      result.caseId !== caseId ||
+      result.scenarioId !== scenarioId ||
+      typeof result.scenarioNama !== "string" ||
+      typeof result.label !== "string" ||
+      typeof result.bottleneck !== "string" ||
+      !Array.isArray(result.waste) ||
+      !result.waste.every((item) => typeof item === "string") ||
+      !isRecord(result.metrics) ||
+      !isRecord(result.metrics.utilisasi) ||
+      !isRecord(result.metrics.wipStasiun) ||
+      !isRecord(result.detail) ||
+      !isRecord(result.series) ||
+      !isSafeStoredValue(result)
+    ) {
+      return false;
+    }
+
+    const requiredMetrics = [
+      "produktivitas",
+      "leadTime",
+      "processTime",
+      "wipRata",
+      "vaRatio",
+      "taktJam",
+      "unitPrice",
+      "biayaOperasi",
+      "investasi",
+      "completed",
+      "hariSim",
+    ];
+    return (
+      requiredMetrics.every((key) => Number.isFinite(result.metrics[key])) &&
+      Number.isFinite(result.metrics.utilisasi.utama) &&
+      Object.values(result.metrics.utilisasi).every(Number.isFinite) &&
+      Object.values(result.metrics.wipStasiun).every(Number.isFinite)
+    );
+  }
+
+  function isValidDraft(caseId, draft) {
+    if (
+      !isRecord(draft) ||
+      !Number.isInteger(draft.step) ||
+      draft.step < 1 ||
+      draft.step > 3 ||
+      !Number.isInteger(draft.seq) ||
+      draft.seq < 0 ||
+      !isRecord(draft.resources) ||
+      !isRecord(draft.policies) ||
+      !Array.isArray(draft.unlocked)
+    ) {
+      return false;
+    }
+
+    const guide = window.VSM_DATA.FUTURE_GUIDE[caseId];
+    const defaults = window.VSM_DATA.defaultFutureDraft(caseId);
+    const resourceKeys = guide.resources.map((resource) => resource.key);
+    const policyIds = guide.policies.map((policy) => policy.id);
+    const presets = guide.processPresets.map((preset) => preset.id);
+    return (
+      Object.keys(defaults.resources).every((key) => {
+        const meta = guide.resources.find((resource) => resource.key === key);
+        const value = draft.resources[key];
+        return (
+          meta &&
+          Number.isFinite(value) &&
+          window.VSM_DATA.clampResource(meta, value, defaults.resources[key]) === value
+        );
+      }) &&
+      Object.keys(draft.resources).every((key) => resourceKeys.includes(key)) &&
+      Object.keys(defaults.policies).every(
+        (key) => typeof draft.policies[key] === "boolean"
+      ) &&
+      Object.keys(draft.policies).every(
+        (key) => policyIds.includes(key) && typeof draft.policies[key] === "boolean"
+      ) &&
+      draft.unlocked.every((key) => resourceKeys.includes(key)) &&
+      presets.includes(draft.processPreset) &&
+      (draft.focusResource == null || resourceKeys.includes(draft.focusResource)) &&
+      (draft.confirmed == null ||
+        (isRecord(draft.confirmed) &&
+          Object.entries(draft.confirmed).every(
+            ([key, value]) => ["1", "2", "3"].includes(key) && typeof value === "boolean"
+          ))) &&
+      isSafeStoredValue(draft)
+    );
+  }
+
+  function isValidBuiltScenario(caseId, scenarioId, scenario) {
+    if (
+      !isRecord(scenario) ||
+      scenario.id !== scenarioId ||
+      typeof scenario.nama !== "string" ||
+      typeof scenario.deskripsi !== "string" ||
+      !isSafeStoredValue(scenario)
+    ) {
+      return false;
+    }
+    if (caseId === "precast") {
+      return Number.isFinite(scenario.crews) && Number.isFinite(scenario.forms);
+    }
+    return (
+      isRecord(scenario.resources) &&
+      isRecord(scenario.cycleTimeJam) &&
+      isRecord(scenario.waitingJam) &&
+      Object.values(scenario.resources).every(Number.isFinite) &&
+      Object.values(scenario.cycleTimeJam).every(Number.isFinite) &&
+      Object.values(scenario.waitingJam).every(Number.isFinite)
+    );
+  }
+
+  function discardSession() {
+    try {
+      localStorage.removeItem(SESSION_KEY);
+    } catch {
+      /* storage may be unavailable */
+    }
+  }
+
   function saveSession() {
     try {
       const payload = {
+        schemaVersion: SESSION_SCHEMA_VERSION,
         runs: state.runs,
         built: state.built,
         drafts: state.drafts,
@@ -55,26 +209,86 @@
       const raw = localStorage.getItem(SESSION_KEY);
       if (!raw) return;
       const parsed = JSON.parse(raw);
-      if (!parsed || typeof parsed !== "object") return;
+      if (!isRecord(parsed) || parsed.schemaVersion !== SESSION_SCHEMA_VERSION) {
+        discardSession();
+        return;
+      }
+      let changed = false;
+      ["runs", "built", "drafts", "selectedByCase"].forEach((key) => {
+        if (parsed[key] != null && !isRecord(parsed[key])) changed = true;
+        if (
+          isRecord(parsed[key]) &&
+          Object.keys(parsed[key]).some((caseId) => !["insitu", "precast"].includes(caseId))
+        ) {
+          changed = true;
+        }
+      });
       ["insitu", "precast"].forEach((cid) => {
-        if (parsed.runs && parsed.runs[cid] && typeof parsed.runs[cid] === "object") {
-          state.runs[cid] = parsed.runs[cid];
+        const storedRuns = parsed.runs && parsed.runs[cid];
+        if (storedRuns != null) {
+          if (!isRecord(storedRuns)) {
+            changed = true;
+          } else {
+            Object.entries(storedRuns).forEach(([scenarioId, result]) => {
+              if (
+                isKnownScenarioId(cid, scenarioId) &&
+                isValidRun(result, cid, scenarioId)
+              ) {
+                state.runs[cid][scenarioId] = result;
+              } else {
+                changed = true;
+              }
+            });
+          }
         }
-        if (parsed.built && parsed.built[cid] && typeof parsed.built[cid] === "object") {
-          state.built[cid] = parsed.built[cid];
+        const storedBuilt = parsed.built && parsed.built[cid];
+        if (storedBuilt != null) {
+          if (!isRecord(storedBuilt)) {
+            changed = true;
+          } else {
+            Object.entries(storedBuilt).forEach(([scenarioId, scenario]) => {
+              if (
+                isKnownScenarioId(cid, scenarioId) &&
+                scenarioId !== "CS" &&
+                isValidBuiltScenario(cid, scenarioId, scenario)
+              ) {
+                state.built[cid][scenarioId] = scenario;
+              } else {
+                changed = true;
+              }
+            });
+          }
         }
-        if (parsed.drafts && parsed.drafts[cid] && typeof parsed.drafts[cid] === "object") {
-          state.drafts[cid] = parsed.drafts[cid];
+        const storedDraft = parsed.drafts && parsed.drafts[cid];
+        if (storedDraft != null) {
+          if (isValidDraft(cid, storedDraft)) {
+            state.drafts[cid] = storedDraft;
+          } else {
+            changed = true;
+          }
         }
-        if (parsed.selectedByCase && typeof parsed.selectedByCase[cid] === "string") {
-          state.selectedByCase[cid] = parsed.selectedByCase[cid];
+        const selected = parsed.selectedByCase && parsed.selectedByCase[cid];
+        if (selected === null) {
+          state.selectedByCase[cid] = null;
+        } else if (
+          typeof selected === "string" &&
+          Object.prototype.hasOwnProperty.call(state.runs[cid], selected)
+        ) {
+          state.selectedByCase[cid] = selected;
+        } else if (selected != null) {
+          changed = true;
         }
       });
       if (typeof parsed.vsmCompareMode === "boolean") {
         state.vsmCompareMode = parsed.vsmCompareMode;
+      } else if (parsed.vsmCompareMode != null) {
+        changed = true;
+      }
+      if (changed) {
+        saveSession();
       }
     } catch {
-      /* abaikan data korup */
+      discardSession();
     }
   }
 

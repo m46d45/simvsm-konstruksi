@@ -1178,15 +1178,6 @@ footer.app-footer {
   display: inline-block;
 }
 
-.lg-tri {
-  width: 14px;
-  height: 12px;
-  display: inline-block;
-  background: #fff;
-  clip-path: polygon(50% 0, 0 100%, 100% 100%);
-  box-shadow: 0 0 0 1.5px #1c2421;
-}
-
 .lg-push {
   width: 20px;
   height: 6px;
@@ -1206,6 +1197,7 @@ footer.app-footer {
   display: inline-block;
 }
 
+.lg-tri-svg,
 .lg-info-svg,
 .lg-tl-svg {
   display: inline-flex;

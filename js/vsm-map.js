@@ -960,7 +960,7 @@ window.VSM_MAP = (() => {
       <ul class="vsm-legend">
         <li><span class="lg-box"></span> Process box</li>
         <li><span class="lg-bn"></span> Bottleneck</li>
-        <li><span class="lg-tri"></span> Inventory / WIP</li>
+        <li><span class="lg-tri-svg" aria-hidden="true"><svg width="16" height="13" viewBox="0 0 16 13"><polygon points="8,1.2 1.4,11.8 14.6,11.8" fill="#ffffff" stroke="#1c2421" stroke-width="1.4" stroke-linejoin="round"/><text x="8" y="10.4" text-anchor="middle" font-size="6.5" font-weight="700" fill="#1c2421">I</text></svg></span> Inventory / WIP</li>
         <li><span class="lg-push"></span> Aliran Push</li>
         <li><span class="lg-pull"></span> Aliran Pull / CONWIP</li>
         <li><span class="lg-info-svg" aria-hidden="true"><svg width="22" height="10" viewBox="0 0 22 10"><path d="M1 5 H7 L10 1.5 L13 8.5 L16 5 H21" fill="none" stroke="#3d5a73" stroke-width="1.4"/></svg></span> Info manual (zigzag)</li>
